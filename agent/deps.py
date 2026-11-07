@@ -112,7 +112,9 @@ def make_real_services(cfg: Settings = settings) -> Services:
         ],
         health_ttl_s=cfg.llm_health_ttl_s,
     )
-    app = make_app_gateway(retriever=CragKnowledgeRetriever(crag), mcq_llm=RouterLLMProvider(router))
+    mcq_llm = RouterLLMProvider(router, providers=("cloud",), verify=cfg.mcq_quality_check,
+                                verify_attempts=cfg.mcq_quality_attempts)  # never the 1B local model
+    app = make_app_gateway(retriever=CragKnowledgeRetriever(crag), mcq_llm=mcq_llm)
     return Services(crag=crag, router=router, monitor=SystemMonitor(method=cfg.probe_method), app=app,
                     verifier=make_verifier(cfg))
 

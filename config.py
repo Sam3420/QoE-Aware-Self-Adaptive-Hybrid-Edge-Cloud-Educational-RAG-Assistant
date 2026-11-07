@@ -308,6 +308,12 @@ class Settings(BaseSettings):
     lq_judge_wait_s: float = Field(default=5.0, ge=0.0)  # at session end, for judgements still running
     lq_prior_local: float = Field(default=0.75, ge=0.0, le=1.0)  # local: RAG 0.703, CRAG (P2) 0.795
     lq_prior_cloud: float = Field(default=0.98, ge=0.0, le=1.0)  # cloud: RAG 0.987, CRAG (P4) 0.982
+    # Generated MCQs (warmup/wrapup banks, top-ups): written by the cloud LLM only, never the small local model, and
+    # each question must pass agent/mcq_quality.py (form, blind solve by the cloud model, support, one defensible
+    # answer). When the cloud is unreachable or too few questions pass, nothing is generated and the topic's existing
+    # questions are used.
+    mcq_quality_check: bool = True
+    mcq_quality_attempts: int = Field(default=3, ge=1)  # generations tried to collect enough passing questions
 
     # --- Speech for accessibility (services/speech; optional: pip install -r requirements-speech.txt) -------------
     # Mic button in the question box (speech-to-text) and "Listen" on answers (text-to-speech). Models download from

@@ -84,9 +84,12 @@ class RouterLLMProvider:
     Small local models write malformed JSON, so requests carry B's MCQ schema; Ollama enforces it.
     """
 
-    def __init__(self, router: LLMRouter, providers: tuple[str, ...] = ("cloud", "local")) -> None:
+    def __init__(self, router: LLMRouter, providers: tuple[str, ...] = ("cloud", "local"), *,
+                 verify: bool = False, verify_attempts: int = 3) -> None:
         self.router = router
         self.providers = providers  # ("cloud",): never fall back to the small local model (offline pool building)
+        self.verify = verify  # generated questions must pass agent/mcq_quality.py (generation requests only)
+        self.verify_attempts = verify_attempts
 
     def generate(self, request: LLMGenerateRequest) -> LLMGenerateResult:
         """Generate with the best available real model; raise LLMProviderError if none works."""
@@ -94,6 +97,48 @@ class RouterLLMProvider:
                                 max_tokens=request.max_tokens, temperature=request.temperature,
                                 json_schema=request.json_schema or mcq_json_schema(get_app_settings().mcq_n_items),
                                 operation=request.operation or "generate-mcqs")
+        if self.verify and req.operation == "generate-mcqs":
+            return self._verified(req)
+        return self._generate(req)
+
+    def _verified(self, req: GenerationRequest) -> LLMGenerateResult:
+        """Exactly the requested number of questions that all passed the quality gate, collected over up to
+        verify_attempts generations; LLMProviderError otherwise, so the caller keeps the questions it has."""
+        from agent import mcq_quality
+
+        wanted = mcq_quality.requested_count(req.prompt, get_app_settings().mcq_n_items)
+        material = mcq_quality.material_from_prompt(req.prompt)
+        kept: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        rejected: list[str] = []
+        result = None
+        for attempt in range(self.verify_attempts):
+            result = self._generate(req if attempt == 0 else req.model_copy(update={
+                "temperature": max(req.temperature, 0.7)}))  # a retry asks for different questions
+            fresh = []
+            for item in mcq_quality.parse_items(result.text):
+                problem = mcq_quality.form_problem(item)
+                key = " ".join(str(item.get("question", "")).lower().split())
+                if problem:
+                    rejected.append(problem)
+                elif key not in seen:
+                    seen.add(key)
+                    fresh.append(item)
+            if fresh:
+                try:
+                    verdicts = mcq_quality.blind_check(self.router, fresh, material)
+                except (LLMError, ValueError) as exc:
+                    raise LLMProviderError(f"The question check could not run: {exc}") from exc
+                kept += [item for item, why in zip(fresh, verdicts) if why is None]
+                rejected += [why for why in verdicts if why]
+            if len(kept) >= wanted:
+                items = [mcq_quality.shuffle_options(item) for item in kept[:wanted]]  # no answer-position pattern
+                return LLMGenerateResult(text=json.dumps(items), model_provider=result.model_provider,
+                                         model_name=result.model_name)
+        raise LLMProviderError(f"Only {len(kept)} of {wanted} generated questions passed the quality check "
+                               f"({'; '.join(sorted(set(rejected)))[:300]}); the existing questions are kept.")
+
+    def _generate(self, req: GenerationRequest) -> LLMGenerateResult:
         errors = []
         for provider in self.providers:
             if not self.router.is_available(provider):
