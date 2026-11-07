@@ -140,6 +140,52 @@ If `s_next` has no measurable QoE or SRE at all, the transition is `incomplete` 
   - **Otherwise, ε-greedy** with a seeded RNG (`EPSILON`, `POLICY_RNG_SEED`). With probability ε, pick a random *other* candidate; this is how unseen policies get tried. Otherwise pick the highest Û, with ties going to the default.
 - **Prediction is not observation.** Û of the chosen policy is stored as `predicted_utility`, and the measured `utility_after` is stored separately. The engine never uses post-adaptation measurements before they exist.
 
+## Per-question adaptation (`agent/question_policy.py`, `services/network_watch.py`)
+
+The kNN engine chooses the session's **first** policy (above). After that, the policy can change between questions when the network changes, and each cloud answer is protected while it runs. Nothing on a question's path waits for a probe.
+
+**Roles**
+
+| Part | Decides | Never does |
+|---|---|---|
+| kNN engine | the session's first policy; the local policy to switch to when the network changes (greedy, no exploration) | handle one failed call |
+| Router (`generate_response`) | how one answer is delivered: deadline hedge, fallback | change the policy |
+| Network watch | the status `good` / `slow` / `down` / `unknown` | choose anything |
+
+**Network watch.** A daemon thread probes `PROBE_URL` every `NETWORK_WATCH_INTERVAL_S` (10 s), and every cloud call reports its outcome. Only connection failures and timeouts count; an HTTP error such as a rate limit does not. The status goes `down` after one failure, and back up only after `NETWORK_RECOVER_READINGS` (2) good readings in a row. While it is `down`, the router treats the cloud as unavailable, so no question waits for a dead network. It starts with the session (`load_profile`), so `collect_context` normally uses its latest reading, which is at most 20 s old, and the learner never waits for a probe at policy time.
+
+**The probe (`services/monitoring.py`, `PROBE_METHOD=tcp`).** The probe is the median of 3 TCP connects to `PROBE_URL`'s host, within one total deadline. This is the real round trip, the quantity recorded in `network_profiles.csv`.
+- **Why not the original probe:** it sent one HTTPS HEAD, and on the project laptop that took 0.95–1.7 s, up to 5 s under load, while the TCP round trip was 14–34 ms. It mostly measured the web server and the machine, not the network. A slow HEAD that succeeded could even exceed `RTT_FAIL_MS` and be taken for an outage.
+- **Outage marker:** only a *failed* probe gives `RTT_FAIL_MS`; a slow successful probe is kept just below it.
+- **Thresholds:** good < 250 ms, slow ≥ 600 ms (the replay's "poor" profile).
+- **Benchmarks:** the benchmark isolation pins `PROBE_METHOD=http`, the probe the replay emulates.
+- **Older records:** sessions stored before this change carry HEAD times (1.5–5.1 s) as `rtt_ms`.
+
+**Switching (when a question arrives).**
+- **Switch to local:** when the cloud is down, or when the last 2 answers under the current policy needed the hedge or a fallback, a cloud or escalate policy switches to the engine's best local policy (`select(..., explore=False)`). If there is no evidence, it uses the local counterpart: P3→P1, P4→P2, P5→P2.
+- **Decide again after an outage:** each policy remembers the network status it was chosen under. An outage marks the current policy as running under `down`, even when it is already local and was the engine's own choice. When the network is confirmed back (2 good readings), the engine decides again over all policies (greedy). This covers a mid-session drop and a session that *started* offline. Without evidence, it picks the session's first policy if that was chosen on a working network, otherwise the cloud counterpart: P1→P3, P2→P4.
+- **After a slow-answers switch:** it returns to the session's first policy after 3 questions, once the status is `good`.
+- **Recording:** every switch is recorded on that question (`qa_log`: `policy_id`, `network`, `delivery`, `policy_switch`).
+
+**Deadline hedge.** A cloud answer that takes longer than the deadline starts the local model too, and the first answer is used. The deadline is the p95 of the recent cloud answer times, clipped to [`HEDGE_MIN_S` 2.5 s, `HEDGE_MAX_S` 8 s]. The local answer is not streamed during the race, so two answers never interleave. On a healthy network the cloud answers first and the local model never runs.
+
+**Timeouts.**
+- `CLOUD_CONNECT_TIMEOUT_S`: 2 s. Measured TCP connect p95 is at most 308 ms.
+- `CLOUD_LLM_TIMEOUT_S`: 15 s, down from 60 s. Measured cloud answer p99 is 2.9 s.
+
+A dead network therefore costs about 2 s, and a late answer about the deadline plus ~1 s (local p95 0.87 s).
+
+**Answer quality (LQ) for every answer (`agent/answer_judge.py`).** Without LQ, QoE sees latency and resources but not that the cloud answers better, so the engine learns that local policies are as good. If Langfuse has evaluator scores they are used (`LQ_SOURCE=langfuse`). Otherwise:
+- **When the cloud is reachable:** each answer is scored by the grounding judge (`ESCALATION_CHECK_MODEL`, the share of its claims supported by the retrieved excerpts) in a background thread after it is shown, so the learner never waits. P5's own check of a local answer is reused.
+- **Otherwise:** an answer that could not be judged gets its route's measured faithfulness from the in-scope doubts benchmark: local 0.75, cloud 0.98 (`LQ_PRIOR_LOCAL/CLOUD`).
+- **Session value:** the session's LQ is the mean, and the summary states how many answers were judged and how many used the prior.
+- **Cost:** each judgement is one small cloud call, roughly 1–2k Groq tokens.
+- **Off switch:** `LQ_JUDGE_ENABLED=false`.
+
+**What is stored.** The experience's action stays the session's first policy, with the context it was chosen in. `next_state.adaptation` records what followed: segments (runs of questions with the same policy and network, with raw totals), policy usage, switches, hedges, fallbacks and **drift**, the share of questions asked under a different network status than at the start. `estimate_action_values` weights a stored session by `1 − drift`, so a session whose network changed after the start counts less as evidence for its starting conditions. Records from before this change count fully.
+
+**Off switches.** `PER_QUESTION_POLICY=false` (no switching, and the router ignores the watch), `HEDGE_ENABLED=false`, `NETWORK_WATCH_ENABLED=false` (no probe thread). The benchmark isolation (`evaluation/benchmarks/isolation.py`) turns all three off and pins the 60 s timeout, so re-running a benchmark measures each policy exactly as the recorded results did.
+
 ## Entropy Weight Method (`metrics/ewm.py`, `agent/weight_estimation.py`)
 
 For one group's observation matrix (n rows × m metrics):

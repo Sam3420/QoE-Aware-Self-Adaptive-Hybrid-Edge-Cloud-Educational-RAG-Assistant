@@ -6,6 +6,7 @@ from langgraph.types import interrupt
 from pydantic import ValidationError
 
 from agent.deps import get_services
+from agent import question_policy
 from agent.escalation import check_answer, reason_to_escalate_before
 from agent.schemas import QALogEntry, QuestionReply
 from agent.state import AgentState
@@ -96,13 +97,14 @@ def ask_question(state: AgentState) -> dict[str, Any]:
         "model_used": "",
         "response": "",
         "escalation": {},
+        **question_policy.choose_for_question(state),  # the network may have changed: no probe, cached status
     }
 
 
 def crag_retrieve(state: AgentState) -> dict[str, Any]:
     """Retrieve the policy's top_k chunks, merge them with earlier attempts, and record the best score."""
     crag = get_services().crag
-    top_k = state["runtime_config"]["top_k"]
+    top_k = question_policy.effective_config(state)["top_k"]
     try:
         # The chosen video's transcript index; sessions from before video selection used the topic index.
         resource_id = state.get("resource_id") or state["topic_id"]
@@ -130,7 +132,7 @@ def llm_router(state: AgentState) -> dict[str, Any]:
     P5 ("escalate") starts on the local route but goes to the cloud when retrieval confidence stayed low.
     """
     router = get_services().router
-    cfg = state["runtime_config"]
+    cfg = question_policy.effective_config(state)
     preferred, update = _base_route(cfg["route"]), {}
     if cfg["route"] == "escalate":
         reason = reason_to_escalate_before(state["retrieval_score"], cfg["threshold"])
@@ -153,12 +155,13 @@ def generate_response(state: AgentState) -> dict[str, Any]:
 
     router = get_services().router
     scaffold = scaffold_for(state)
-    preferred = state["runtime_config"]["route"]
+    cfg = question_policy.effective_config(state)
+    preferred = cfg["route"]
     chosen = state["model_used"].split(":", 1)[0]
     request = build_request(
         state["query"],
         [c["text"] for c in state["chunks"]],
-        grounded=state["retrieval_score"] >= state["runtime_config"]["threshold"],
+        grounded=state["retrieval_score"] >= cfg["threshold"],
         competency=state["competency"],
         language=state["profile"].get("language", "en"),
         max_tokens=settings.llm_max_tokens,
@@ -168,14 +171,20 @@ def generate_response(state: AgentState) -> dict[str, Any]:
     errors = list(state["q_errors"])
     order = _provider_order(preferred)
     candidates = [chosen, *(p for p in order[order.index(chosen) + 1:] if p == "extractive" or router.is_available(p))]
+    delivery, deadline_ms = "normal", None
     for provider in candidates:
-        try:
-            result = router.generate(provider, request)
+        try:  # a cloud call is bounded by the hedge deadline (the local model starts if the cloud is late)
+            result, delivery, deadline_ms = question_policy.generate(router, provider, request)
             break
         except LLMError as exc:
             errors.append(f"generation ({provider}): {exc}")
-    if result.provider != chosen:
+    if delivery == "hedge":
+        errors.append(f"hedge: the cloud answer took longer than {deadline_ms / 1000:.1f} s, so the local model "
+                      "answered")
+    elif result.provider != chosen:
         errors.append(f"router: '{chosen}' failed, answered by '{result.provider}'")
+    if delivery == "normal" and result.provider != _base_route(preferred):
+        delivery = "fallback"  # the route the policy wanted could not answer
 
     escalation = dict(state.get("escalation") or {})
     if preferred == "escalate" and result.provider == "local":
@@ -205,7 +214,18 @@ def generate_response(state: AgentState) -> dict[str, Any]:
         check_score=escalation.get("check_score"),
         check_ms=escalation.get("check_ms"),
         draft_model=escalation.get("draft_model"),
+        policy_id=question_policy.effective_policy_id(state) or None,
+        network=(state.get("question_policy") or {}).get("network"),
+        delivery=delivery,
+        deadline_ms=round(deadline_ms, 1) if deadline_ms is not None else None,
+        policy_switch=(state.get("question_policy") or {}).get("reason")
+        if (state.get("question_policy") or {}).get("switched_at") == len(state["qa_log"]) + 1 else None,
     )
+    if not (entry.check_score is not None and result.provider == "local" and not entry.escalated):  # else reused
+        from agent import answer_judge
+
+        answer_judge.submit(state["session_id"], entry.question_no, state["query"], [c["text"] for c in state["chunks"]],
+                            result.text, result.provider)  # LQ, in the background after the answer is shown
     return {"response": result.text, "model_used": model_used, "q_errors": errors, "escalation": escalation,
             "scaffold": scaffold,
             "qa_log": [entry.model_dump()]}

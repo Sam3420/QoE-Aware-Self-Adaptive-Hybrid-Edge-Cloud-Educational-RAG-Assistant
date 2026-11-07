@@ -56,6 +56,9 @@ class AgentState(TypedDict):
     policy_id: str
     runtime_config: dict[str, Any]  # top_k, threshold, max_retries, route
     decision_reason: str  # why select_policy chose policy_id (cold start / greedy / exploration)
+    # policy answering the current question (agent/question_policy.py): {policy_id, runtime_config, reason,
+    # since, switched_at, from, cause, network}; {} until the first question. policy_id stays the session's first.
+    question_policy: dict[str, Any]
     candidate_utilities: dict[str, Any]  # action → estimated utility/support (prediction, before execution)
     prev_state: dict[str, Any]  # RuntimeState s: the learner's last measured state, or a baseline state
     prev_state_at: str | None  # when s was measured (bounds the recommendation window of s_next)
@@ -136,6 +139,7 @@ def initial_state(student_id: str, topic_id: str = "", session_id: str | None = 
         similar_exps=[],
         policy_id="",
         runtime_config={},
+        question_policy={},
         decision_reason="",
         candidate_utilities={},
         prev_state={},

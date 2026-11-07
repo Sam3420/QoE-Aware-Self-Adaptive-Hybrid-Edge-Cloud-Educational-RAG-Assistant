@@ -60,6 +60,14 @@ def similarity_weight(distance: float, sigma: float) -> float:
     return math.exp(-(distance ** 2) / (2 * sigma ** 2))
 
 
+def stability(record: dict[str, Any]) -> float:
+    """1 − drift: how much of the session ran under the network it started on (its context). A session whose
+    network changed after the start describes its start context only partly, so it counts less as evidence.
+    Records stored before per-question adaptation have no drift and count fully."""
+    drift = ((record.get("next_state") or {}).get("adaptation") or {}).get("drift")
+    return 1.0 if drift is None else min(max(1.0 - float(drift), 0.0), 1.0)
+
+
 def neighbour_value(record: dict[str, Any], weights: WeightSet, target: str, cfg: Settings) -> float | None:
     """Observed value of a past transition under the current weights (utility of s_next, or its reward)."""
     if target == "reward":
@@ -85,7 +93,7 @@ def estimate_action_values(neighbours: Sequence[tuple[dict[str, Any], float]], c
             value = value_fn(record)
             if value is None:
                 continue
-            weight = similarity_weight(distance, sigma)
+            weight = similarity_weight(distance, sigma) * stability(record)
             weighted.append((weight, float(value)))
             evidence.append({"experience_id": record["id"], "session_id": record.get("session_id"),
                              "distance": round(distance, 6), "weight": round(weight, 6), "value": round(float(value), 6)})
@@ -128,9 +136,11 @@ class PolicyEngine:
         self.rng = rng
         self.cfg = cfg
 
-    def select(self, context: dict[str, Any], candidates: Sequence[str], default: str) -> SelectionResult:
+    def select(self, context: dict[str, Any], candidates: Sequence[str], default: str, *,
+               explore: bool = True) -> SelectionResult:
+        """explore=False (mid-session switches): greedy on the evidence only, no ε, bonus or untried-first."""
         if self.cfg.policy_engine == "v2":
-            return self.select_v2(context, candidates, default)
+            return self.select_v2(context, candidates, default, explore=explore)
         cfg = self.cfg
         n_history = self.store.count()
         neighbours = self.store.neighbours(context, cfg.knn_k) if n_history else []
@@ -141,7 +151,8 @@ class PolicyEngine:
             sigma=cfg.policy_kernel_sigma, min_support=cfg.policy_min_support,
             min_weight_sum=cfg.policy_min_weight_sum)
         action, mode, reason = choose_action(estimates, candidates, default, n_history=n_history,
-                                             min_experiences=cfg.min_experiences, epsilon=cfg.epsilon,
+                                             min_experiences=cfg.min_experiences,
+                                             epsilon=cfg.epsilon if explore else 0.0,
                                              rng=self.rng, target=target)
         return SelectionResult(
             action_id=action, mode=mode, reason=reason, target=target, estimates=estimates, n_history=n_history,
@@ -151,7 +162,8 @@ class PolicyEngine:
 
     # ---- v2 (POLICY_ENGINE=v2) -------------------------------------------------------------------
 
-    def select_v2(self, context: dict[str, Any], candidates: Sequence[str], default: str) -> SelectionResult:
+    def select_v2(self, context: dict[str, Any], candidates: Sequence[str], default: str, *,
+                  explore: bool = True) -> SelectionResult:
         """v1's estimate with four changes (the benchmark replay showed each problem in v1):
 
         1. Feasibility guard: while the RTT probe fails (rtt_ms ≥ RTT_FAIL_MS) only local-route policies are
@@ -195,6 +207,13 @@ class PolicyEngine:
         if n_history < cfg.min_experiences:
             return result(default, "cold_start", f"cold start: {n_history} stored transition(s) < "
                                                  f"MIN_EXPERIENCES={cfg.min_experiences} → default {default}")
+        if not explore:  # a mid-session switch: never try something unknown while the learner waits
+            known = {a: e.estimated_value for a, e in estimates.items() if e.estimated_value is not None}
+            if not known:
+                return result(default, "fallback", f"no evidence near this state → {default}")
+            best = max(known.values())
+            pick = default if best - known.get(default, -1.0) <= _TIE_EPS else max(known, key=known.get)
+            return result(pick, "greedy", f"{pick}: highest Û {known[pick]:.3f} (no exploration mid-session)")
         untried = sorted(a for a in pool if estimates[a].estimated_value is None)
         if untried:
             pick = default if default in untried else untried[0]

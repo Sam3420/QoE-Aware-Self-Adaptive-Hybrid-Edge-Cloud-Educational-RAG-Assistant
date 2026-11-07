@@ -233,15 +233,35 @@ def _policy_panel(values: dict[str, Any]) -> None:
         return
     with st.container(border=True):
         cols = st.columns(5)
-        cols[0].metric("Policy", values["policy_id"])
+        cols[0].metric("Policy (session start)", values["policy_id"])
         cols[1].metric("Route", values["runtime_config"]["route"])
         cols[2].metric("top_k", values["runtime_config"]["top_k"])
         cols[3].metric("CRAG retries", values["runtime_config"]["max_retries"])
         cols[4].metric("Competency", values.get("competency") or "—")
-        st.caption(f"Decision: _{values.get('decision_reason')}_")
+        from agent.question_policy import engine_label
+
+        st.caption(f"Engine: **{engine_label()}** (POLICY_ENGINE) · Decision: _{values.get('decision_reason')}_")
+        now = values.get("question_policy") or {}
+        if now.get("policy_id") and now["policy_id"] != values["policy_id"]:
+            st.warning(f"**Now answering with {now['policy_id']}** ({now['runtime_config'].get('route')} route) since "
+                       f"question {now.get('since')}: {now.get('reason')}. The session's first policy, "
+                       f"{values['policy_id']}, is still the one stored as the experience.",
+                       icon=":material/swap_horiz:")
+        elif now.get("network"):
+            st.caption(f"Network status (background check): {now['network']}. The policy switches by itself if the "
+                       "cloud becomes unreachable.")
         if ctx:
-            st.caption(f"Context measured at session start: RTT {ms(ctx['rtt_ms'])} · CPU {pct(ctx['cpu'])} · "
+            from agent.question_policy import start_network
+
+            network = start_network(values)
+            rtt = "unreachable" if network == "down" else ms(ctx["rtt_ms"])
+            st.caption(f"Context measured at session start: RTT {rtt} ({network} network) · CPU {pct(ctx['cpu'])} · "
                        f"memory {pct(ctx['mem'])} · last QoE {ctx['last_qoe']}")
+            switched = (values.get("question_policy") or {}).get("policy_id") not in (None, values["policy_id"])
+            if network == "down" and values["runtime_config"].get("route") == "local" and not switched:
+                st.info("The cloud was unreachable when the policy was chosen, so only local policies were allowed. "
+                        "Once the network is confirmed good again (2 checks in a row), the next question switches "
+                        "to the best cloud-capable policy.", icon=":material/wifi_off:")
 
 
 def _plan_banner(plan: dict[str, Any]) -> None:
@@ -547,6 +567,24 @@ def _reflection_card(reflection: dict[str, Any]) -> None:
         st.caption(" · ".join(rates) + f" · coach mode: {reflection['coach_mode']}")
 
 
+def _adaptation_timeline(adaptation: dict[str, Any] | None) -> None:
+    """Policy per stretch of questions (agent/question_policy.py adaptation_summary), with the session's drift."""
+    if not adaptation or not adaptation.get("segments"):
+        return
+    with st.container(border=True):
+        st.markdown("**Policy timeline** (the first policy is the stored action; switches followed the network)")
+        st.dataframe(pd.DataFrame([{
+            "questions": (f"{s['first_question']}" if s["first_question"] == s["last_question"]
+                          else f"{s['first_question']}-{s['last_question']}"),
+            "policy": s["policy_id"], "network": s["network"], "mean latency": ms(s["mean_latency_ms"]),
+            "hedged": s["hedges"], "fallbacks": s["fallbacks"], "why it switched": s.get("switch_reason") or "",
+        } for s in adaptation["segments"]]), hide_index=True, width="stretch")
+        st.caption(f"Started on {adaptation['start_policy']} ({adaptation['start_network']} network) · "
+                   f"{adaptation['switches']} switch(es) · {adaptation['hedges']} hedged answer(s) · drift "
+                   f"{pct(adaptation['drift'])}: the share of questions asked under a different network than at the "
+                   "start. kNN counts this session as (1 − drift) of an experience for its starting conditions.")
+
+
 def _summary(backend: AgentBackend, thread_id: str, values: dict[str, Any]) -> None:
     st.success("Session finished.", icon=":material/task_alt:")
     video = values.get("video") or {}
@@ -599,12 +637,14 @@ def _summary(backend: AgentBackend, thread_id: str, values: dict[str, Any]) -> N
                            "SQ/TQ have no data source in this build.")
             lq = ev.get("lq") or {}
             if lq.get("value") is not None:
-                st.caption(f"LQ: Langfuse evaluator scores on {lq['scored']} of {lq['answers']} answers.")
+                st.caption(f"LQ (answer quality) {lq['value']:.2f}: {lq.get('source') or 'Langfuse evaluator'} "
+                           f"({lq['answers']} answers).")
             elif lq.get("reason"):
                 st.caption(f"LQ unavailable: {lq['reason']}.")
             for note in ev.get("sre_notes") or []:
                 st.caption(f"SRE: {note}")
 
+    _adaptation_timeline((values.get("evaluation") or {}).get("adaptation"))
     experience = data_access.experience_for_session(thread_id)
     if experience:
         st.caption(f"Experience stored in the database (id `{experience['id']}`, policy {experience['policy_id']}, "

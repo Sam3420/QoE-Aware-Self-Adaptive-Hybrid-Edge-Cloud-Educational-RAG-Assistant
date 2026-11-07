@@ -2,7 +2,7 @@
 from services.fakes import FakeLLMClient
 from services.llm_clients import LLMError
 from services.vector_store import RetrievedChunk
-from tests.conftest import ANSWERS, seed_experiences, pass_pretest
+from tests.conftest import ANSWERS, favour, pass_pretest
 
 SPECIFIC = "How do plants convert sunlight into chemical energy?"
 
@@ -36,10 +36,10 @@ def _to_first_question(runner, learner):
 
 
 def _favour(services, policy_id):
-    """Make kNN pick `policy_id` greedily."""
+    """Make the configured engine pick `policy_id` greedily."""
     # Same context as the session's: the learner aces the pre-test (advanced) and has no QoE history yet.
     ctx = {"rtt_ms": 180.0, "cpu": 0.35, "mem": 0.55, "competency_num": 1.0, "last_qoe": 0.5}
-    seed_experiences(services, [(policy_id, 0.9), (policy_id, 0.9), ("P1", 0.1)], context=ctx)
+    favour(services, policy_id, context=ctx)
 
 
 def test_two_question_session_loops_and_finishes(runner, learner, services, visited):

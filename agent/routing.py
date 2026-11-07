@@ -43,7 +43,9 @@ def continue_session(state: AgentState) -> Literal["crag_retrieve", "select_vide
 
 def crag_ok(state: AgentState) -> Literal["llm_router", "corrective_retrieve"]:
     """Accept retrieval when the score meets the threshold or the retry budget is spent."""
-    cfg = state["runtime_config"]
+    from agent.question_policy import effective_config
+
+    cfg = effective_config(state)
     threshold = cfg.get("threshold", settings.crag_retrieval_threshold)
     max_retries = cfg.get("max_retries", 0)
     if state["retrieval_score"] >= threshold or state["crag_retries"] >= max_retries:

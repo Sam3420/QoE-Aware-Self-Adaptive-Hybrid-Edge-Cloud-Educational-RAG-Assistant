@@ -295,7 +295,7 @@ class AgentBackend:
         return self.services.monitor.cpu_mem()
 
     def probe_rtt(self) -> tuple[float | None, str | None]:
-        """One HTTP HEAD to PROBE_URL, exactly as collect_context measures RTT."""
+        """The RTT probe to PROBE_URL, exactly as collect_context measures it (PROBE_METHOD)."""
         try:
             return self.services.monitor.probe_rtt(settings.probe_url, settings.probe_timeout_s), None
         except ProbeError as exc:

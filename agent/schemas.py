@@ -148,3 +148,9 @@ class QALogEntry(BaseModel):
     check_ms: float | None = None  # time spent on the check
     draft_model: str | None = None  # the local model whose answer was replaced
     video_title: str | None = None  # the video being studied when the question was asked
+    # Per-question adaptation (agent/question_policy.py); None in sessions recorded before it existed.
+    policy_id: str | None = None  # the policy that answered (the session's first unless it switched)
+    network: str | None = None  # network status when the question was asked: good / slow / down / unknown
+    delivery: str | None = None  # normal / hedge (local answered after the deadline) / fallback (route failed)
+    deadline_ms: float | None = None  # hedge deadline used for the cloud call
+    policy_switch: str | None = None  # why the policy changed at this question

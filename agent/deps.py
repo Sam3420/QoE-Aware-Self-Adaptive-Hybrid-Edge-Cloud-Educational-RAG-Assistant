@@ -32,6 +32,7 @@ class Services:
     experiences: Any = None  # agent.experience_store.ExperienceStore (built lazily from app's DB)
     videos: Any = None  # agent.recommendations.RecommendationCoordinator (built lazily; YouTube + transcripts)
     verifier: Any = None  # LLM client for P5's grounding check of local answers (None: no check)
+    network: Any = None  # services.network_watch.NetworkWatch (built lazily; per-question adaptation)
 
     def video_recommender(self) -> Any:
         """The YouTube recommender (strategy kNN, ranking, stored runs) and its transcript source."""
@@ -40,6 +41,26 @@ class Services:
 
             self.videos = make_recommender(self)
         return self.videos
+
+    def network_watch(self) -> Any:
+        """The background network status (started on first use when NETWORK_WATCH_ENABLED); the router then
+        treats the cloud as unavailable while it is down, so no question waits for a dead network."""
+        if self.network is None:
+            from services.network_watch import NetworkWatch
+
+            cfg = settings
+            timeout = cfg.policy_v2_probe_timeout_s if cfg.policy_engine == "v2" else cfg.probe_timeout_s
+            self.network = NetworkWatch(lambda: self.monitor.probe_rtt(cfg.probe_url, timeout),
+                                        interval_s=cfg.network_watch_interval_s, good_rtt_ms=cfg.network_good_rtt_ms,
+                                        slow_rtt_ms=cfg.network_slow_rtt_ms,
+                                        recover_readings=cfg.network_recover_readings,
+                                        confirm_delay_s=cfg.network_confirm_delay_s)
+            watch = self.network
+            if cfg.per_question_policy:  # off: the router behaves exactly as before (benchmarks rely on this)
+                self.router.availability_hook = lambda p: (watch.status() != "down") if p == "cloud" else None
+            if cfg.network_watch_enabled:
+                self.network.start()
+        return self.network
 
     def experience_store(self) -> Any:
         """The FAISS-backed experience store over this container's database."""
@@ -67,7 +88,7 @@ def make_cloud_client(cfg: Settings = settings, *, model: str | None = None) -> 
              if cfg.groq_reasoning_effort and model.startswith("openai/gpt-oss") else {})
     return OpenAICompatibleClient(model=model, url=cfg.groq_url, token=cfg.groq_api_key,
                                   timeout_s=cfg.cloud_llm_timeout_s, label="groq", token_env="GROQ_API_KEY",
-                                  extra_body=extra)
+                                  extra_body=extra, connect_timeout_s=cfg.cloud_connect_timeout_s)
 
 
 def make_verifier(cfg: Settings = settings) -> OpenAICompatibleClient | None:
@@ -92,7 +113,8 @@ def make_real_services(cfg: Settings = settings) -> Services:
         health_ttl_s=cfg.llm_health_ttl_s,
     )
     app = make_app_gateway(retriever=CragKnowledgeRetriever(crag), mcq_llm=RouterLLMProvider(router))
-    return Services(crag=crag, router=router, monitor=SystemMonitor(), app=app, verifier=make_verifier(cfg))
+    return Services(crag=crag, router=router, monitor=SystemMonitor(method=cfg.probe_method), app=app,
+                    verifier=make_verifier(cfg))
 
 
 def make_fake_services(cfg: Settings = settings, *, app: AppGateway | None = None,

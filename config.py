@@ -63,7 +63,31 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-120b"
     # gpt-oss models reason before answering and the reasoning counts towards max_tokens; "low" keeps it short.
     groq_reasoning_effort: Literal["low", "medium", "high"] | None = "low"
-    cloud_llm_timeout_s: float = Field(default=60.0, gt=0)
+    # Cloud answer timeout. Measured on the benchmark network (answer_matrix.csv, 321 cloud answers): p50 1.2 s,
+    # p95 2.1 s, p99 2.9 s, so 15 s is ~5x p99 and still covers a poor network (600 ms RTT adds ~2.4 s). The
+    # recorded trace replay used 60 s; set CLOUD_LLM_TIMEOUT_S=60 to reproduce it.
+    cloud_llm_timeout_s: float = Field(default=15.0, gt=0)
+    # A dead network (Wi-Fi off, blackhole) shows at connect: no TCP handshake. TCP connect to api.groq.com
+    # measured p95 79 ms (benchmark), 192 ms (college Wi-Fi), 308 ms (4G), so 2 s is ~6x the worst.
+    cloud_connect_timeout_s: float = Field(default=2.0, gt=0)
+    # Deadline hedge (agent/question_policy.py): when a cloud answer is later than the p95 of recent cloud answers
+    # (clipped to [HEDGE_MIN_S, HEDGE_MAX_S]), the local model starts too and the first answer is used. Local p95
+    # is 0.87 s, so a slow cloud costs at most ~deadline + 1 s instead of the full timeout.
+    hedge_enabled: bool = True
+    hedge_min_s: float = Field(default=2.5, gt=0)  # just above the measured cloud p95 (2.1 s)
+    hedge_max_s: float = Field(default=8.0, gt=0)
+    # Per-question policy (agent/question_policy.py): a background watcher keeps the network status fresh
+    # (services/network_watch.py); when it changes, the next question switches policy without any extra probe.
+    # The session's first policy stays the stored experience action.
+    per_question_policy: bool = True
+    network_watch_enabled: bool = True  # the background probe thread (off: only passive reports)
+    network_watch_interval_s: float = Field(default=10.0, gt=0)
+    # Thresholds on the RTT (PROBE_METHOD=tcp). Measured TCP RTT to api.groq.com: 29 ms (benchmark network),
+    # 35 ms (college Wi-Fi), 75 ms (4G); the replay's emulated profiles: good 40, moderate 120, poor 600 ms.
+    network_good_rtt_ms: float = Field(default=250.0, gt=0)  # below: "good"
+    network_slow_rtt_ms: float = Field(default=600.0, gt=0)  # at or above: "slow"
+    network_recover_readings: int = Field(default=2, ge=1)  # good readings in a row before switching back
+    network_confirm_delay_s: float = Field(default=1.0, ge=0)  # a failed probe is retried once after this
     # P5 (route "escalate"): grounding check of local answers by a small, fast cloud model (agent/escalation.py).
     escalation_check_enabled: bool = True
     escalation_check_model: str = "openai/gpt-oss-20b"  # on the cloud provider (Groq); ~0.5 s per check
@@ -125,6 +149,9 @@ class Settings(BaseSettings):
     # RTT is probed against the cloud LLM host; any HTTP response counts as a round trip. (Was the Hugging Face
     # router, left over from before the cloud route moved to Groq: the context measured the wrong host.)
     probe_url: str = "https://api.groq.com"
+    # "tcp": median of 3 TCP connects to PROBE_URL's host = the real RTT (services/monitoring.py). "http": one HTTPS
+    # HEAD, the original probe (~4 round trips plus the web server's time; kept for the benchmarks' replay model).
+    probe_method: Literal["tcp", "http"] = "tcp"
     probe_timeout_s: float = Field(default=1.5, gt=0)
     rtt_max_ms: float = Field(default=2000.0, gt=0)  # RTT above this normalises to 1.0
     rtt_fail_ms: float = Field(default=5000.0, gt=0)  # RTT recorded when the probe fails
@@ -274,6 +301,13 @@ class Settings(BaseSettings):
     lq_score_max: float = 1.0
     lq_wait_s: float = Field(default=0.0, ge=0.0, le=30.0)  # extra wait at session end for evaluators still running
     lq_timeout_s: float = Field(default=3.0, gt=0.0)  # per Langfuse API request
+    # LQ without Langfuse (agent/answer_judge.py), used when Langfuse has no evaluator scores: every answer is scored
+    # by the grounding judge (ESCALATION_CHECK_MODEL) in the background after it is shown; an answer that cannot be
+    # judged (cloud unreachable) gets its route's measured faithfulness on the in-scope doubts benchmark.
+    lq_judge_enabled: bool = True
+    lq_judge_wait_s: float = Field(default=5.0, ge=0.0)  # at session end, for judgements still running
+    lq_prior_local: float = Field(default=0.75, ge=0.0, le=1.0)  # local: RAG 0.703, CRAG (P2) 0.795
+    lq_prior_cloud: float = Field(default=0.98, ge=0.0, le=1.0)  # cloud: RAG 0.987, CRAG (P4) 0.982
 
     # --- Speech for accessibility (services/speech; optional: pip install -r requirements-speech.txt) -------------
     # Mic button in the question box (speech-to-text) and "Listen" on answers (text-to-speech). Models download from

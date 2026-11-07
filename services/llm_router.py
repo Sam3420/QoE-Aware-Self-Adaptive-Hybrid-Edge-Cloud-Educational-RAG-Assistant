@@ -4,6 +4,7 @@ Which provider to use is decided by the agent (the llm_router node, following th
 this service reports availability and executes the call.
 """
 import time
+from collections.abc import Callable
 
 from services.llm_clients import GenerationRequest, GenerationResult, LLMClient, LLMError
 
@@ -15,11 +16,15 @@ class LLMRouter:
         self.clients: dict[str, LLMClient] = {c.provider: c for c in clients}
         self.health_ttl_s = health_ttl_s
         self._health: dict[str, tuple[float, bool]] = {}
+        # provider -> False when it is known to be unreachable (the network watcher for "cloud"), else None
+        self.availability_hook: Callable[[str], bool | None] | None = None
 
     def is_available(self, provider: str) -> bool:
         """Return the provider's health, re-probing at most once per TTL."""
         client = self.clients.get(provider)
         if client is None:
+            return False
+        if self.availability_hook is not None and self.availability_hook(provider) is False:
             return False
         checked_at, ok = self._health.get(provider, (float("-inf"), False))
         if time.monotonic() - checked_at > self.health_ttl_s:

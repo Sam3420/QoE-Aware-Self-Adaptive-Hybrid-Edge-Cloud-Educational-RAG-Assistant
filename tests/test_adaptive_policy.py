@@ -112,16 +112,31 @@ def test_choose_action_rules():
     assert seq[0] == seq[1]  # seeded → reproducible
 
 
-def test_engine_selects_highest_estimated_utility(services):
+@pytest.fixture
+def v2_memory(services, monkeypatch):
+    """The v2 engine (QAPS) with its own embedder, on an in-memory index; no ε, so decisions are deterministic."""
+    from config import settings
+
+    monkeypatch.setattr(settings, "policy_engine", "v2")
+    monkeypatch.setattr(settings, "policy_v2_epsilon", 0.0)
+    services.experiences = ExperienceStore(services.app.session_factory, index_dir=None)
+    return services
+
+
+def test_engine_tries_a_policy_without_trusted_evidence_then_selects_the_highest_estimate(v2_memory):
+    services = v2_memory
     for policy, value in [("P1", 0.3), ("P2", 0.9), ("P2", 0.8), ("P4", 0.6)]:
         seed(services, policy, value)
     seed(services, "P3", 1.0, context=FAR)  # excellent but in a very different state
-    decision = PolicyEngine(services.experience_store(), random.Random(0)).select(CTX, ["P1", "P2", "P3", "P4"], "P1")
-    assert decision.action_id == "P2" and decision.mode == "greedy"
-    assert decision.estimates["P2"].estimated_value == pytest.approx(0.85, abs=1e-6)
+    engine = PolicyEngine(services.experience_store(), random.Random(0))
+    decision = engine.select(CTX, ["P1", "P2", "P3", "P4"], "P1")
     p3 = decision.estimates["P3"]
     assert p3.support == 1 and p3.weight_sum < 0.1 and p3.estimated_value is None  # far evidence is not trusted
-    assert decision.predicted_value == decision.estimates["P2"].estimated_value
+    assert decision.action_id == "P3" and decision.mode == "exploration"  # so v2 tries P3 here first
+    assert decision.estimates["P2"].estimated_value == pytest.approx(0.85, abs=1e-6)  # its own neighbours' mean
+    greedy = engine.select(CTX, ["P1", "P2", "P4"], "P1")  # every candidate has evidence near this state
+    assert greedy.action_id == "P2" and greedy.mode == "greedy"
+    assert greedy.predicted_value == pytest.approx(0.85, abs=1e-6)
 
 
 def test_empty_history_cold_start(services):
@@ -166,9 +181,12 @@ def test_unexecuted_session_is_not_stored(runner, learner, services):
     assert services.app.get_experiences() == [] and services.experience_store().count() == 0
 
 
-def test_prediction_and_observation_are_stored_separately(runner, learner, services):
+def test_prediction_and_observation_are_stored_separately(runner, learner, v2_memory):
+    services = v2_memory
     for value in (0.9, 0.8, 0.85):
         seed(services, "P1", value, context=ADVANCED)
+    for policy in ("P2", "P3", "P4", "P5"):  # every policy has evidence here, so v2 exploits P1 and predicts
+        seed(services, policy, 0.3, context=ADVANCED)
     final = _session(runner, learner)
     ev = final["evaluation"]
     assert ev["predicted_utility"] == pytest.approx(0.85, abs=1e-6)  # estimated before execution

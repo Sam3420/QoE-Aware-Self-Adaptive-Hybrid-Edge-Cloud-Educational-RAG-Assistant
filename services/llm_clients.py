@@ -206,13 +206,14 @@ class OpenAICompatibleClient:
 
     def __init__(self, *, model: str, url: str, token: SecretStr | None, timeout_s: float,
                  label: str = "groq", token_env: str = "GROQ_API_KEY",
-                 extra_body: dict[str, Any] | None = None) -> None:
+                 extra_body: dict[str, Any] | None = None, connect_timeout_s: float | None = None) -> None:
         self.model = model
         self.label = label  # which service, for traces and error messages
         self._url = url
         self._token = token
         self._token_env = token_env
-        self._timeout = timeout_s
+        # a dead network fails at connect: give up there quickly, but let a slow answer take up to timeout_s
+        self._timeout = httpx.Timeout(timeout_s, connect=min(connect_timeout_s or timeout_s, timeout_s))
         self._extra = dict(extra_body or {})  # provider-specific request fields, e.g. Groq reasoning_effort
 
     def is_available(self) -> bool:

@@ -25,9 +25,12 @@ def evaluate_session(state: AgentState) -> dict[str, Any]:
 
     since = datetime.fromisoformat(state["prev_state_at"]) if state.get("prev_state_at") else None
     end = sample_resources(services.monitor, settings)
-    lq = _answer_quality(state["session_id"])
+    lq = _answer_quality(state)
     s_next = build_next_state(state, end=end, session_factory=services.app.session_factory, cfg=settings,
                               since=since, llm_quality=lq.value)
+    from agent.question_policy import adaptation_summary
+
+    s_next.adaptation = adaptation_summary(state)  # the first policy is the action; this is what followed it
     s = RuntimeState.model_validate(state["prev_state"]) if state.get("prev_state") else RuntimeState(
         context={}, baseline=True)
     action = AdaptationAction(action_id=state["policy_id"], config=state["runtime_config"])
@@ -64,6 +67,7 @@ def evaluate_session(state: AgentState) -> dict[str, Any]:
         "coach": coach_summary(state.get("suggestion_log") or []),
         "coach_mode": state.get("coach_mode"),
         "reflection": state.get("reflection") or {},  # suggestion acceptance (shown/accepted/rate)  # LQ evidence: answers scored by the Langfuse evaluator, or why it is unavailable
+        "adaptation": s_next.adaptation,
         "result": result.model_dump(mode="json"),
         "next_state": s_next.model_dump(mode="json"),
     }
@@ -86,10 +90,24 @@ def coach_summary(log: list[dict[str, Any]]) -> dict[str, Any]:
             "by_action": by_action}
 
 
-def _answer_quality(session_id: str) -> AnswerQuality:
-    """LQ from Langfuse evaluator scores (unavailable when LQ_SOURCE=off or nothing is scored)."""
+def _answer_quality(state: AgentState) -> AnswerQuality:
+    """LQ: Langfuse evaluator scores when there are any, else the grounding judge with measured priors
+    (agent/answer_judge.py); none when LQ_SOURCE=off."""
     if settings.lq_source == "off":
         return AnswerQuality(reason="LQ_SOURCE=off")
+    lq = _langfuse_quality(state["session_id"])
+    if lq.value is not None:
+        return lq.model_copy(update={"source": "Langfuse evaluator"})
+    if settings.lq_judge_enabled:
+        from agent.answer_judge import session_quality
+
+        judged = session_quality(state["session_id"], state["qa_log"])
+        if judged.value is not None:
+            return judged
+    return lq
+
+
+def _langfuse_quality(session_id: str) -> AnswerQuality:
     return session_answer_quality(session_id, names=settings.lq_score_names, score_min=settings.lq_score_min,
                                   score_max=settings.lq_score_max, wait_s=settings.lq_wait_s,
                                   timeout_s=settings.lq_timeout_s)

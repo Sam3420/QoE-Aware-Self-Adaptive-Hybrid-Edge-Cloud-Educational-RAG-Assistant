@@ -24,8 +24,10 @@ def _measure(backend: AgentBackend) -> dict[str, Any]:
 
 def _live(backend: AgentBackend) -> None:
     st.subheader("Device and network")
-    st.caption(f"Same measurements `collect_context` feeds into policy selection: psutil CPU/memory and one HTTP "
-               f"HEAD to `{settings.probe_url}` (timeout {settings.probe_timeout_s} s).")
+    probe = ("the median of 3 TCP connects (the round trip)" if settings.probe_method == "tcp"
+             else "one HTTPS HEAD request")
+    st.caption(f"Same measurements `collect_context` feeds into policy selection: psutil CPU/memory and {probe} to "
+               f"`{settings.probe_url}` (timeout {settings.probe_timeout_s} s).")
     readings: list[dict[str, Any]] = st.session_state.setdefault("readings", [])
     if st.button("Measure now", type="primary", icon=":material/speed:"):
         with st.spinner("Sampling CPU for 0.1 s and probing RTT…"):

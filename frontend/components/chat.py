@@ -23,14 +23,20 @@ def agent_turn(turn: dict[str, Any], threshold: float) -> None:
             from frontend.components.speech import answer_key, listen_button
 
             listen_button(turn["response"], key=answer_key(log["question_no"], log["query"], turn["response"][:80]))
+        else:
+            st.warning("The answer text for this question is not in the checkpoint history.")
         scaffold = log.get("scaffold") or {}
         if scaffold.get("style") == "step_by_step" or scaffold.get("support") == "hint_first":
             shape = " + ".join(s.replace("_", " ") for s in (scaffold.get("style"), scaffold.get("support"))
                                if s not in ("concise", "direct"))
             st.caption(f":material/stairs: Answer shaped {shape} ({scaffold.get('why')}).")
-        else:
-            st.warning("The answer text for this question is not in the checkpoint history.")
 
+        if log.get("policy_switch"):
+            st.info(f"**Policy switched to {log['policy_id']} for this question:** {log['policy_switch']}",
+                    icon=":material/swap_horiz:")
+        if log.get("delivery") == "hedge":
+            st.info(f"**Deadline hedge:** the cloud answer took longer than {(log.get('deadline_ms') or 0) / 1000:.1f} s, "
+                    "so the local model, started at that moment, answered first.", icon=":material/bolt:")
         if provider == "extractive":
             what = ("a verbatim extract of the best retrieved lesson chunk" if log["n_chunks"]
                     else "its fixed 'not found' reply, because no lesson chunk passed the relevance filter")
@@ -46,13 +52,15 @@ def agent_turn(turn: dict[str, Any], threshold: float) -> None:
             if log.get("check_supported"):
                 st.caption(f"Policy P5: local answer checked against the video ({log['check_score']:.0%} of its "
                            f"claims supported, check took {ms(log['check_ms'])}).")
-        elif provider != log["preferred_route"]:
+        elif provider != log["preferred_route"] and log.get("delivery") != "hedge":
             st.info(f"The policy preferred the **{log['preferred_route']}** route; the router used "
                     f"**{provider}** instead (see errors below).", icon=":material/alt_route:")
 
         grounded = log["retrieval_score"] >= threshold
         st.caption(
-            f"**{log['model_used']}** · end-to-end {ms(log['latency_ms'])} · generation {ms(log['gen_latency_ms'])} · "
+            (f"policy **{log['policy_id']}** · " if log.get("policy_id") else "")
+            + (f"network {log['network']} · " if log.get("network") else "")
+            + f"**{log['model_used']}** · end-to-end {ms(log['latency_ms'])} · generation {ms(log['gen_latency_ms'])} · "
             f"retrieval score {log['retrieval_score']:.3f} "
             f"({'≥' if grounded else '<'} threshold {threshold:.2f}: {'grounded' if grounded else 'low confidence'}) · "
             f"CRAG retries {log['crag_retries']} · chunks {log['n_chunks']}"
@@ -61,7 +69,10 @@ def agent_turn(turn: dict[str, Any], threshold: float) -> None:
             st.dataframe(pd.DataFrame([
                 ("Question no.", log["question_no"]),
                 ("Model used (provider:model)", log["model_used"]),
+                ("Policy for this answer", log.get("policy_id") or "session policy"),
                 ("Policy route (preferred)", log["preferred_route"]),
+                ("Network when asked", log.get("network") or "not recorded"),
+                ("Delivery", log.get("delivery") or "not recorded"),
                 ("End-to-end latency", ms(log["latency_ms"])),
                 ("Generation latency", ms(log["gen_latency_ms"])),
                 ("Retrieval query", log["retrieval_query"]),

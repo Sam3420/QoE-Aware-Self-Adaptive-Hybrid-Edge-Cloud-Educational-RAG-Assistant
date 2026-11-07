@@ -35,6 +35,8 @@ class RuntimeState(BaseModel):
     measured_at: datetime | None = None
     baseline: bool = False  # True: no measured predecessor; scores come from the configured baseline
     coach: dict[str, Any] | None = None  # coach_mode and the session's coaching outcomes (per-concept mastery gain)
+    # what happened after the first policy: segments, policy usage, switches, drift (agent/question_policy.py)
+    adaptation: dict[str, Any] | None = None
 
 
 class AdaptationAction(BaseModel):

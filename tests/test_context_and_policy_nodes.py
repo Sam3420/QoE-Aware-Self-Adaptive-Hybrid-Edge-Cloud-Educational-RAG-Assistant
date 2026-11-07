@@ -1,4 +1,6 @@
 """Tests for collect_context and select_policy against fakes and an in-memory DB with B's tables."""
+import pytest
+
 from agent.nodes.context import collect_context
 from agent.nodes.policy import select_policy
 from agent.policies import POLICIES
@@ -6,7 +8,7 @@ from agent.state import initial_state
 from app.core.config import POLICY_SEED
 from config import settings
 from services.fakes import FakeMonitor
-from tests.conftest import seed_experiences
+from tests.conftest import favour, seed_experiences
 
 
 def test_collect_context_uses_monitor_and_default_last_qoe(services):
@@ -41,16 +43,15 @@ def test_select_policy_cold_start(services):
 
 def test_select_policy_greedy_reads_runtime_config_from_db(services):
     services.rng.seed(3)  # first draw is 0.238 ≥ ε=0.2, so the choice is greedy
-    seed_experiences(services, [("P4", 0.9), ("P4", 0.8), ("P1", 0.2), ("P2", 0.3)])
     ctx = {"rtt_ms": 180.0, "cpu": 0.35, "mem": 0.55, "competency_num": 0.0, "last_qoe": 0.5}
+    favour(services, "P4", context=ctx)  # P4 best here; every other policy ran nearby with a poor result
     update = select_policy(initial_state(services.app.create_learner("x"), "t") | {"context": ctx})
-    assert update["policy_id"] == "P4"
-    assert update["decision_reason"].startswith("P4: highest estimated utility 0.850")  # equal distances → mean
+    assert update["policy_id"] == "P4" and update["decision_reason"].startswith("P4: highest")  # greedy (v1 or v2)
+    assert update["candidate_utilities"]["P4"]["estimated"] == pytest.approx(0.9, abs=1e-6)
     assert update["candidate_utilities"]["P4"]["support"] == 2
-    assert update["candidate_utilities"]["P3"]["estimated"] is None  # never executed nearby
     assert update["runtime_config"] == {"top_k": 5, "threshold": settings.crag_retrieval_threshold,
                                         "max_retries": 1, "route": "cloud"}
-    assert len(update["similar_exps"]) == 4
+    assert update["similar_exps"]  # the neighbours behind the decision are kept
     assert update["prev_state"]["baseline"] is True  # learner without history → baseline s
 
 

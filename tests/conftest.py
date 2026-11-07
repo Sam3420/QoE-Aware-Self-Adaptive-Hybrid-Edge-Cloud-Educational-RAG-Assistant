@@ -26,6 +26,9 @@ def no_background_work(monkeypatch):
     monkeypatch.setattr(settings, "video_prefetch_count", 0)
     monkeypatch.setattr(settings, "warmup_on_start", False)
     monkeypatch.setattr(settings, "prewarm_video_caches", False)
+    monkeypatch.setattr(settings, "network_watch_enabled", False)  # no probe thread; tests drive the watch directly
+    monkeypatch.setattr(settings, "network_confirm_delay_s", 0.0)  # retry a failed probe at once
+    monkeypatch.setattr(settings, "lq_judge_enabled", False)  # LQ as before; test_answer_judge turns it on
 CTX = {"rtt_ms": 180.0, "cpu": 0.35, "mem": 0.55, "competency_num": 0.0, "last_qoe": 0.5}
 
 
@@ -80,6 +83,20 @@ def seed_experiences(services, rows, context=None):
         record_synthetic_transition(services.experience_store(), services.app, policy_id=policy_id,
                                     runtime_config=POLICIES[policy_id].runtime_config(), context=context or CTX,
                                     qoe=value, sre=value)
+
+
+def favour(services, policy_id, context=None, value=0.9):
+    """Seed memory so that the configured engine (POLICY_ENGINE, v1 or v2) picks `policy_id` greedily at `context`.
+
+    The target ran twice at `context` with a good result; every other policy ran once, slightly farther away
+    (cpu + 0.02), with a poor one. v1: the target is in its global top-5. v2: no policy is untried near the state,
+    so nothing is explored first, and its bonus (<= 0.05) is far below the 0.8 gap.
+    """
+    from agent.policies import POLICIES
+
+    ctx = context or CTX
+    seed_experiences(services, [(policy_id, value), (policy_id, value)], context=ctx)
+    seed_experiences(services, [(p, 0.1) for p in POLICIES if p != policy_id], context={**ctx, "cpu": ctx["cpu"] + 0.02})
 
 
 @pytest.fixture

@@ -38,6 +38,14 @@ def isolate(run: str, *, fresh_copy: bool = True, empty_experiences: bool = Fals
         "PREWARM_VIDEO_CACHES": "false",
         "VIDEO_PREFETCH_COUNT": "0",
         "LQ_SOURCE": "off",
+        # The recorded results measured each policy as it was: no mid-session switch, no deadline hedge (a cloud
+        # variant must never be answered by the local model), no probe thread, and the 60 s cloud timeout.
+        "PER_QUESTION_POLICY": "false",
+        "HEDGE_ENABLED": "false",
+        "NETWORK_WATCH_ENABLED": "false",
+        "CLOUD_LLM_TIMEOUT_S": "60",
+        "CLOUD_CONNECT_TIMEOUT_S": "60",
+        "PROBE_METHOD": "http",  # the probe the replay's network model emulates (one HEAD, ~4 round trips)
     })
     os.chdir(REPO)
     return work

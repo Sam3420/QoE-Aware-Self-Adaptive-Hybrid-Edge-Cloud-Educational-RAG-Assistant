@@ -7,7 +7,7 @@ from agent.escalation import CheckResult, check_answer, reason_to_escalate_befor
 from services.llm_clients import GenerationResult, LLMError
 from services.streaming import streaming_to
 from services.vector_store import RetrievedChunk
-from tests.conftest import pass_pretest, seed_experiences
+from tests.conftest import favour, pass_pretest
 
 QUESTION = "How do plants convert sunlight into chemical energy?"  # specific: strong fake retrieval
 CTX = {"rtt_ms": 180.0, "cpu": 0.35, "mem": 0.55, "competency_num": 1.0, "last_qoe": 0.5}
@@ -42,7 +42,7 @@ class FixedScoreBackend:
 
 def _p5_session(runner, learner, services, verifier=None):
     """A session in which kNN picks P5, stopped at the first question."""
-    seed_experiences(services, [("P5", 0.9), ("P5", 0.9), ("P1", 0.1)], context=CTX)
+    favour(services, "P5", context=CTX)
     services.verifier = verifier
     tid = runner.start_session(learner, "photosynthesis")["thread_id"]
     pass_pretest(runner, tid)
