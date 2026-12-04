@@ -565,6 +565,30 @@ The exact variables required by the current implementation are documented in `.e
 
 ---
 
+# Run with Docker
+
+Put your `.env` file in the project folder, then run (PowerShell or bash):
+
+```bash
+docker build -t qoe-assistant .
+docker run --init -p 127.0.0.1:8501:8501 -v "${PWD}/.env:/app/.env:ro" -v qoe-data:/app/data qoe-assistant
+```
+
+Open http://localhost:8501. The first build downloads several GB (Python packages and the Ollama models).
+Learner data is kept in the `qoe-data` volume. The local model runs on the CPU. Speech models download on first use.
+
+### With Langfuse (Docker Compose)
+
+```bash
+docker compose up --build
+```
+
+App: http://localhost:8501. Langfuse: http://localhost:3000, login `admin@example.com` / `qoe-local-admin`.
+The Langfuse project is created with the keys in `.env`. If a port is taken, set `APP_PORT` or `LANGFUSE_PORT`.
+The passwords in `docker-compose.yml` are local-only defaults: do not expose these ports to a network.
+
+---
+
 # Local Setup
 
 Install the project and test dependencies:

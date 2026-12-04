@@ -1,0 +1,19 @@
+# secrets and local data never go into the image
+**/.env
+**/.env.*
+data/
+.git/
+.venv/
+.claude/
+.agents/
+.vscode/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+*.egg-info/
+# copyrighted source material and benchmark scratch (same as .gitignore)
+**/*.pdf
+knowledge_prep/packages/*/chapter.txt
+knowledge_prep/packages/*/*.local.json
+evaluation/results/_work/
+graphify-out/
