@@ -1,6 +1,7 @@
 # Agent runner API (for the UI / API layer)
 
-`agent/runner.py` is the only entry point the UI/API needs. It has no FastAPI or Streamlit code.
+`agent/runner.py` is the only entry point the UI/API needs. It has no web or UI code. The web app reaches it
+through `webapi/` (`/api/agent-sessions`, see `frontend/README.md`).
 
 ```python
 from agent.runner import start_session, resume, get_state

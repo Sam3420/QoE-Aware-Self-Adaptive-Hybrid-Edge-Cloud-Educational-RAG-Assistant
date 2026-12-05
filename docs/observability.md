@@ -18,7 +18,7 @@ LANGFUSE_ENVIRONMENT=development
 
 - **Keys:** create them in your Langfuse project under **Settings → API Keys**. EU cloud is `https://cloud.langfuse.com`, US cloud is `https://us.cloud.langfuse.com`, or use your self-hosted URL.
 - **Optional settings:** `LANGFUSE_RELEASE`, `LANGFUSE_SAMPLE_RATE` (0–1), and `LANGFUSE_CAPTURE_CONTENT=false` to stop sending learner text and model answers.
-- **Restart** Streamlit and uvicorn after editing `.env`. Scripts flush before exiting, and the FastAPI app flushes on shutdown.
+- **Restart** the server after editing `.env`. Scripts flush before exiting, and the server flushes on shutdown.
 
 ## What a trace is
 
@@ -103,7 +103,7 @@ summary page and the `evaluate-session` span show how many answers LQ covers (`l
 
 ## Verifying (run once credentials are set)
 ```powershell
-.venv\Scripts\python scripts\run_session.py --mock-llm      # or a real session / the Streamlit app
+.venv\Scripts\python scripts\run_session.py --mock-llm      # or a real session / the web app
 npx langfuse-cli api observations --help                    # then list observations of the printed trace ids
 ```
 Open the trace in Langfuse and check the tree against the tables above. `tests/test_tracing.py` checks the same structure offline with an in-memory exporter; every other test runs with tracing off (`tests/conftest.py`), so `pytest` never writes to your Langfuse project.

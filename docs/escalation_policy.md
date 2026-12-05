@@ -162,5 +162,5 @@ These need `GROQ_API_KEY` (or `GROK_API_KEY`). Without it, P5 behaves like P2 (l
 | `agent/deps.py` | `make_verifier()`: the check model on Groq |
 | `config.py` | `ESCALATION_*` settings |
 | `telemetry/answer_quality.py` | LQ scores the final answer of each question |
-| `agent/node_tracing.py`, `frontend/…` | Tracing and UI display |
+| `agent/node_tracing.py`, `frontend/src/…` | Tracing and UI display |
 | `tests/test_escalation_policy.py`, `tests/test_answer_quality.py` | Tests for P5 and final-answer LQ |

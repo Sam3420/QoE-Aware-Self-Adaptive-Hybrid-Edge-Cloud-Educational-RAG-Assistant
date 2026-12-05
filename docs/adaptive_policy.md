@@ -58,7 +58,7 @@ The graph runs these steps:
 
    If no question was answered, the policy never ran: status `not_executed`, no reward.
 5. `store_experience` persists (s, a, R, s_next) **only** for completed transitions. The `experiences` row (Person B), `experience_transitions` and `experience_vectors` are written in one transaction, then the vector is added to FAISS.
-6. Scores, decisions and rewards are exposed in the agent state (`evaluation`, `candidate_utilities`, `similar_exps`, `decision_reason`), as structured JSON logs (logger `adaptive`), in Langfuse spans, and in the Streamlit summary, Monitoring and Adaptation pages.
+6. Scores, decisions and rewards are exposed in the agent state (`evaluation`, `candidate_utilities`, `similar_exps`, `decision_reason`), as structured JSON logs (logger `adaptive`), in Langfuse spans, and in the web app's session summary, Monitoring and Adaptation pages.
 
 ## Equations
 
@@ -251,7 +251,7 @@ Experiences stored before this module existed have no transition record, so they
 # run the loop
 .venv\Scripts\python scripts\run_stub_session.py      # offline, synthetic, self-checking
 .venv\Scripts\python scripts\run_session.py           # real services
-.venv\Scripts\streamlit run frontend\streamlit_app.py
+.venv\Scripts\python -m uvicorn webapi.main:app --port 8501   # web app (build it first: frontend\README.md)
 
 # tests
 .venv\Scripts\python -m pytest -q

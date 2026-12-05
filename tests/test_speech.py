@@ -98,7 +98,7 @@ def test_status_reports_disabled_features(monkeypatch):
     assert speech.status()["stt"].startswith("disabled")
 
 
-# --- UI ----------------------------------------------------------------------------------------------------------------
+# --- web API ------------------------------------------------------------------------------------------------------------
 
 @pytest.fixture
 def fake_speech(monkeypatch):
@@ -110,60 +110,38 @@ def fake_speech(monkeypatch):
     monkeypatch.setattr(speech, "status", lambda: {"stt": None, "tts": None})
 
 
-def voice_question_page():
-    from types import SimpleNamespace as NS
+@pytest.fixture
+def web():
+    """The web app's speech routes (they need no database or agent)."""
+    from fastapi.testclient import TestClient
 
-    import streamlit as st
+    from webapi.main import create_app
 
-    from frontend.components import speech as ui
-    from services.speech.audio import encode_wav
-    from tests.test_speech import tone
-
-    recording = NS(getvalue=lambda: encode_wav(tone(1.0), 16000))
-    real = st.chat_input
-    st.chat_input = lambda *a, **k: NS(text="", audio=recording)  # the learner tapped the mic and spoke
-    try:
-        question, spoken = ui.question_box("Ask a doubt", key="ask")
-    finally:
-        st.chat_input = real
-    st.write(f"QUESTION={question}")
-    ui.spoken_caption(spoken)
-    ui.listen_button("Plants make food using sunlight.", key="a1")
+    return TestClient(create_app())
 
 
-def test_a_voice_question_becomes_the_asked_question_and_answers_can_be_heard(fake_speech):
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_function(voice_question_page, default_timeout=30).run()
-    assert not at.exception
-    assert any("QUESTION=How do plants make food?" in m.value for m in at.markdown)
-    assert any("Asked by voice" in c.value for c in at.caption)
-    at = at.button(key="listen-a1").click().run()
-    assert not at.exception and len(at.get("audio")) == 1  # the answer is played
+WAV = {"Content-Type": "audio/wav"}
 
 
-def failed_recording_page():
-    from types import SimpleNamespace as NS
-
-    import streamlit as st
-
-    from frontend.components import speech as ui
-
-    real = st.chat_input
-    st.chat_input = lambda *a, **k: NS(text="", audio=NS(getvalue=lambda: b"garbage"))
-    try:
-        question, _ = ui.question_box("Ask a doubt", key="ask")
-    finally:
-        st.chat_input = real
-    st.write(f"QUESTION={question}")
+def test_a_recording_is_transcribed_and_an_answer_can_be_heard(fake_speech, web):
+    heard = web.post("/api/speech/stt", content=encode_wav(tone(1.0), 16000), headers=WAV)
+    assert heard.status_code == 200, heard.text
+    assert heard.json()["text"] == "How do plants make food?" and heard.json()["duration_s"] == pytest.approx(1.0)
+    spoken = web.post("/api/speech/tts", json={"text": "Plants make food using sunlight."})
+    assert spoken.status_code == 200 and spoken.headers["content-type"] == "audio/wav"
+    assert decode_wav(spoken.content)[1] == 24000
 
 
-def test_an_unreadable_recording_asks_the_learner_to_retry_or_type(fake_speech):
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_function(failed_recording_page, default_timeout=30).run()
-    assert not at.exception and "try again or type" in at.error[0].value
-    assert any("QUESTION=None" in m.value for m in at.markdown)
+def test_bad_speech_requests_say_what_to_do(fake_speech, web, monkeypatch):
+    broken = web.post("/api/speech/stt", content=b"garbage", headers=WAV)
+    assert broken.status_code == 422 and "try again or type" in broken.json()["detail"]
+    assert web.post("/api/speech/stt", content=b"x", headers={"Content-Type": "audio/webm"}).status_code == 415
+    assert web.post("/api/speech/tts", json={"text": "Hi", "voice": "../../etc"}).status_code == 422  # a file name
+    monkeypatch.setattr("webapi.routes.speech.MAX_AUDIO_BYTES", 10)
+    assert web.post("/api/speech/stt", content=b"x" * 11, headers=WAV).status_code == 413
+    monkeypatch.setattr(speech, "status", lambda: {"stt": "not installed", "tts": "not installed"})
+    assert web.post("/api/speech/stt", content=b"x", headers=WAV).status_code == 503
+    assert web.post("/api/speech/tts", json={"text": "Hi"}).status_code == 503
 
 
 def test_sravaani_transcribes_through_its_file_api_and_cleans_up(monkeypatch):

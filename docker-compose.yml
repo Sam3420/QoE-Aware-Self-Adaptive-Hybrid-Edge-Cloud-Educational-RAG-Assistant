@@ -1,6 +1,7 @@
 # The app plus a self-hosted Langfuse (trimmed from Langfuse's official docker-compose.yml).
 #   docker compose up --build
-# App: http://localhost:8501   Langfuse: http://localhost:3000
+# App (React web app and its API, built into one image by the Dockerfile): http://localhost:8501
+# Langfuse: http://localhost:3000
 # Ports already taken (e.g. another Langfuse on 3000)? Set APP_PORT / LANGFUSE_PORT.
 # The passwords below are defaults for a local machine: only the two web ports are published, on 127.0.0.1.
 name: qoe

@@ -1,43 +1,55 @@
-# Streamlit frontend
+# Web app (React)
 
-A presentation layer over the existing backend. Every button runs real backend code: the FastAPI
-API, the LangGraph agent, FAISS/CRAG retrieval, psutil/RTT monitoring and the app database. Nothing
-is simulated. When a component is unavailable, the UI shows the real error instead of output.
-
-## How it connects to the backend
-
-| What | How | Why |
-|---|---|---|
-| Backend health, text questions (Phase 2 assistant) | HTTP → FastAPI (`GET /health`, `POST /sessions/{id}/interactions/text-question`) | These are the only routes the API exposes |
-| Learning sessions (topic → warmup test → video recommendation → video choice → transcript index → policy → CRAG → router → wrapup test → experience) | In-process → `agent/runner.py` `SessionRunner` with `agent.deps.make_real_services()` | The agent has no HTTP API; `docs/agent_runner.md` names the runner as the UI entry point |
-| Learners, sessions, personalization, history | In-process → `AppGateway`, `LearningTraceRepository`, `AdaptationRepository` | No API routes exist for them |
-| Index building, retrieval explorer | In-process → `knowledge_prep.build_index`, `services.crag.CragRetriever` | Same objects the agent uses |
-| CPU / memory / RTT | In-process → `services.monitoring.SystemMonitor` | Same measurements `collect_context` uses |
-
-The frontend never installs the fake services from `services/fakes.py`. No backend code was changed.
+The learner interface: a React + TypeScript app (built with Vite) in this folder, and the Python server in
+[`webapi/`](../webapi/) that it talks to. Every button runs real backend code: the LangGraph agent, FAISS/CRAG
+retrieval, the app database, monitoring and speech. When a component is unavailable, the app shows the real error
+instead of output.
 
 ## Run it
 
-All commands run from the **repository root**. The API and the frontend both resolve `.env` and
-`data/app.db` against the working directory, so they must share one.
+Docker is the shortest way (see the main [README](../README.md#run-with-docker)). To run it directly you need
+Python 3.13 and Node.js 22. All commands run from the **repository root**: the server resolves `.env` and `data/`
+against it.
 
 ```powershell
 # one-time setup
 python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt fastapi uvicorn
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements-speech.txt   # optional: ask by voice, read answers aloud
+npm --prefix frontend install
 
-# terminal 1: FastAPI backend (creates tables on startup)
-.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-
-# terminal 2: Streamlit frontend
-.venv\Scripts\python -m streamlit run frontend\streamlit_app.py
+# build the app, then start the one server
+npm --prefix frontend run build
+.venv\Scripts\python -m uvicorn webapi.main:app --host 127.0.0.1 --port 8501
 ```
 
-Use `python -m …` rather than `.venv\Scripts\uvicorn.exe` / `streamlit.exe`: Windows Smart App Control can block
-those pip-generated launchers ("Permission denied"), while python.exe is signed.
+Open http://localhost:8501. The API's interactive reference is at http://localhost:8501/docs. The database tables
+and policies are created on first start; no separate initialisation command is needed.
 
-Open http://localhost:8501. The database tables and policies P1–P5 are created on first start; no
-separate initialisation command is needed.
+Use `python -m …` rather than `.venv\Scripts\uvicorn.exe`: Windows Smart App Control can block pip-generated
+launchers ("Permission denied"), while python.exe is signed.
+
+### While changing the UI
+
+```powershell
+# terminal 1: the server
+.venv\Scripts\python -m uvicorn webapi.main:app --host 127.0.0.1 --port 8501
+# terminal 2: Vite with hot reload on http://localhost:5173 (it forwards /api to port 8501)
+npm --prefix frontend run dev
+```
+
+`npm --prefix frontend run typecheck` checks the types. `run build` does that too and writes `frontend/dist/`, which
+the server serves.
+
+### Offline demo (no models, no API keys, no network)
+
+```powershell
+npm --prefix frontend run build
+.venv\Scripts\python -m tests.fake_web      # http://127.0.0.1:8765 (set PORT to change it)
+```
+
+It runs the real agent graph on fake retrieval, LLM, YouTube and speech services, with a temporary database. Nothing
+is written to `data/`.
 
 ### Optional: local LLM and embeddings (Ollama)
 
@@ -48,42 +60,83 @@ ollama pull gemma3:1b          # local (edge) LLM route
 ollama pull nomic-embed-text   # embeddings for FAISS retrieval
 ```
 
+## How it connects to the backend
+
+One server (`webapi.main`) serves the built app at `/` and JSON under `/api`.
+
+| Screen needs | API | Backend code |
+|---|---|---|
+| Learning sessions: start, read, answer each step; answers stream as they are written | `/api/agent-sessions…` | `agent/runner.py` `SessionRunner`, through `webapi/backend.py` |
+| Text questions outside the agent | `/api/sessions/{id}/interactions/text-question` | the existing route in `app/api/routes/interactions.py` |
+| Video recommendations and feedback | `/api/learners/{id}/recommendations`, `/api/recommendations/…` | the existing routes in `app/api/routes/recommendations.py` |
+| Learners, personalization, mastery, history | `/api/learners…` | `webapi/data.py` (app database) |
+| Status, settings, topics, indexes, retrieval, monitoring, adaptation memory | `/api/status`, `/api/config`, `/api/topics…`, `/api/retrieve`, `/api/monitoring/measure`, `/api/adaptation` | `webapi/routes/system.py` |
+| Ask by voice, read aloud | `/api/speech/stt`, `/api/speech/tts` | `services/speech` |
+
+Rules the server enforces:
+
+- **No answers before submit.** The agent state holds the answer keys, so only the fields listed in
+  `webapi/views.py` are sent to the browser, and test questions are sent without their answers.
+- **No double submits.** A reply says which step it answers. If the session has moved on, it is refused.
+- **No secrets.** `/api/config` reports whether a key is set, never its value.
+- **No login.** Keep the server on `127.0.0.1` (the Docker commands publish it there only).
+
 ## Configuration (`.env` in the repository root)
 
 | Variable | Used by | Notes |
 |---|---|---|
-| `HF_TOKEN` | Speech-to-text model download | Only to download the gated SraVaani model; no LLM runs on Hugging Face. |
-| `EMBEDDING_BACKEND` | Agent retrieval, index building | `ollama` (default, needs Ollama + `nomic-embed-text`) or `hashing` (model-free; see limitation below) |
-| `GROQ_API_KEY` | API assistant, agent cloud route, MCQ generation | **Required for any cloud LLM** (Groq). |
-| `GROQ_MODEL` / `LLM_MODEL_ID` | Agent cloud route + MCQs / API assistant | default `openai/gpt-oss-120b`; the API assistant uses `GROQ_MODEL` unless `LLM_MODEL_ID` is set |
+| `GROQ_API_KEY` | Agent cloud route, question generation, text assistant | **Required for any cloud LLM** (Groq). |
+| `GROQ_MODEL` / `LLM_MODEL_ID` | Agent cloud route and questions / text assistant | default `openai/gpt-oss-120b`; the text assistant uses `GROQ_MODEL` unless `LLM_MODEL_ID` is set |
 | `LOCAL_LLM_MODEL`, `OLLAMA_BASE_URL` | Agent local route | default `gemma3:1b`, `http://127.0.0.1:11434` |
-| `DATABASE_PATH` / `DATABASE_URL` | Both | default `data/app.db` |
-| `YOUTUBE_API_KEY` | Video recommendations | YouTube Data API v3 key; see docs/recommendations.md |
-| `QOE_API_URL` | Frontend only (new) | default `http://127.0.0.1:8000` |
-| `QOE_API_TIMEOUT_S` | Frontend only (new) | default `75`; HTTP timeout for a text question |
+| `EMBEDDING_BACKEND` | Retrieval, index building | `ollama` (default, needs Ollama and `nomic-embed-text`) or `hashing` (model-free; see the limitation below) |
+| `DATABASE_PATH` / `DATABASE_URL` | Server | default `data/app.db` |
+| `YOUTUBE_API_KEY` | Video recommendations | YouTube Data API v3 key; see [docs/recommendations.md](../docs/recommendations.md) |
+| `HF_TOKEN` | Speech-to-text model download | Only to download the gated SraVaani model; no LLM runs on Hugging Face. |
 
-Restart both processes after editing `.env`; settings are read once at startup.
+Restart the server after editing `.env`; settings are read once at startup.
 
 ## Pages
 
-- **Dashboard**: live API/DB/LLM-route/index status and activity counts from the DB and checkpoints.
-- **Learning session**: the full agent loop. Topic choice, warmup test, video choice, chat and wrapup test are each a real graph interrupt. Videos come from the YouTube Data API (needs `YOUTUBE_API_KEY`); the chosen video's transcript is fetched in the learner's language, indexed once as `yt_<video_id>`, and answers are retrieved from it. A video without a usable transcript is skipped for the next recommendation. Each answer has a *Technical details* panel (model, route, latencies, retrieval score, CRAG retries, retrieved chunks, errors).
-- **Quick ask (API)**: the FastAPI assistant over HTTP. The conversation is read back from the `interactions` table, including failed attempts the backend recorded.
-- **Learner profile**: Phase 3 fields saved to `learner_profiles`, with notes on which fields the agent actually reads.
-- **Knowledge & retrieval**: index status, build/rebuild, transcript upload, and a CRAG retrieval explorer.
-- **Video recommendations**: YouTube search + transcript evidence ranked for the learner, with feedback buttons (watch, helpful, not relevant, finished, stars) and outcome/QoE-signal panels. Needs `YOUTUBE_API_KEY`; see `docs/recommendations.md`.
-- **Monitoring**: on-demand psutil CPU/memory and an RTT probe, route health, and recorded latencies.
-- **Adaptation & memory**: the policy catalogue, the current kNN decision, and stored experiences.
-- **History**: every session of the learner, replayed from checkpoints or the interactions table. Unfinished agent sessions can be continued.
-- **System capabilities**: implemented, stub and missing features, with the file that proves each.
+| Page | Address | What it does |
+|---|---|---|
+| Dashboard | `/dashboard` | Server, database, LLM route and index status; activity counts |
+| Learning session | `/session` | The full agent loop: topic, warmup test, video choice, chat, wrapup test, summary. Each step is a real graph interrupt. Each answer has a technical-details panel |
+| Quick ask | `/quick-ask` | The text assistant. The conversation is read back from the `interactions` table, including failed attempts |
+| Learner profile | `/profile` | Personalization fields and test history |
+| Knowledge & retrieval | `/knowledge` | Index status, build and rebuild, transcript upload, retrieval explorer |
+| Video recommendations | `/videos` | YouTube search ranked on transcript evidence, with feedback buttons and outcomes. Needs `YOUTUBE_API_KEY` |
+| Monitoring | `/monitoring` | CPU, memory and round-trip time on demand; route health; recorded latencies |
+| Adaptation & memory | `/adaptation` | The policy catalogue, the current decision and stored experiences |
+| History | `/history` | Every session of the learner. Unfinished agent sessions can be continued |
+| System capabilities | `/capabilities` | What is implemented, with the file that shows each |
 
-The learner, session and page ids are kept in the URL, so a browser refresh restores the same
+The learner and session ids are kept in the address and in the browser's local storage, so a reload restores the same
 session from the database and checkpoints.
 
-## Known limitations (backend, not hidden by the UI)
+## Code layout
 
-- **QoE/SRE/reward** are computed by `metrics/` (see `docs/adaptive_policy.md`). LLM-response, STT and TTS quality have no data source and are reported as unavailable; sentiment and energy are labelled estimates.
-- **Speech-to-text and text-to-speech are not implemented** in the code (despite the main README), so the UI does not offer them.
-- **`EMBEDDING_BACKEND=hashing` does not give meaningful retrieval.** Measured on the photosynthesis index, an off-topic question ("capital of France", 0.51) outscores on-topic ones ("chlorophyll", 0.10). With hashing, most questions retrieve no chunks and the model is told the lesson may not cover them. Use Ollama + `nomic-embed-text` for a real RAG demo. With it, on-topic questions scored 0.71–0.82 and off-topic ones 0.47–0.55 on the same index, against the 0.65 threshold.
-- Without an LLM, MCQ warmup/wrapup tests cannot be generated. The agent then skips them, and its answers come from the model-free extractive fallback. The UI says so on every such answer.
-- Agent Q&A lives in the LangGraph checkpoints (`data/checkpoints.db`), not the `interactions` table. Only the FastAPI route writes `interactions`.
+```text
+src/
+  main.tsx, App.tsx     entry point and page switch
+  state.tsx             shared state: learner, session, running step (also the small router)
+  api.ts, types.ts      calls to the server and the shapes they return
+  audio.ts              browser recording to 16 kHz WAV
+  components/           shared pieces: chat, tests (mcq), mastery, speech, sidebar, basic UI
+  pages/                one file per page; pages/session/ is the learning session
+  styles.css            all styling
+```
+
+## Known limitations
+
+- **QoE/SRE/reward** are computed by `metrics/` (see [docs/adaptive_policy.md](../docs/adaptive_policy.md)).
+  LLM-response, STT and TTS quality have no data source and are reported as unavailable; sentiment and energy are
+  labelled estimates.
+- **`EMBEDDING_BACKEND=hashing` does not give meaningful retrieval.** Measured on the photosynthesis index, an
+  off-topic question ("capital of France", 0.51) outscores on-topic ones ("chlorophyll", 0.10). Use Ollama with
+  `nomic-embed-text`: on the same index, on-topic questions scored 0.71–0.82 and off-topic ones 0.47–0.55, against the
+  0.65 threshold.
+- **Without an LLM**, warmup and wrapup questions cannot be generated. The agent then skips those tests, and answers
+  come from the model-free extractive fallback. The app says so on every such answer.
+- **Agent Q&A lives in the checkpoints** (`data/checkpoints.db`), not the `interactions` table. Only the text-question
+  route writes `interactions`.
+- **The microphone** needs the browser's permission, and browsers only allow it on `localhost` or over HTTPS.

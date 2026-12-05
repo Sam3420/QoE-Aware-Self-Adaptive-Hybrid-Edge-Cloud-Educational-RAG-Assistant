@@ -1,5 +1,5 @@
-"""Token streaming hook: a caller (the Streamlit chat) sets a sink, and the LLM client sends answer text to it as it is
-generated. Without a sink nothing streams and generation is unchanged.
+"""Token streaming hook: a caller (the web app's answer stream) sets a sink, and the LLM client sends answer text to it
+as it is generated. Without a sink nothing streams and generation is unchanged.
 
 The sink is a context variable, so it reaches the graph nodes running for that call (LangGraph runs nodes in copies
 of the caller's context) and no other session. `sink(None)` means "discard what was streamed so far" (an attempt

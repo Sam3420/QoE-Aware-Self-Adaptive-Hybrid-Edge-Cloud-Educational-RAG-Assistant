@@ -14,5 +14,3 @@ sentencepiece>=0.2
 # which bundles espeak-ng. The official `kokoro` package pins numpy==1.26.4: no Python 3.13 wheel, and it would
 # downgrade numpy for the whole project.
 kokoro-onnx>=0.4,<1
-# chat_input(accept_audio=True), the mic button in the question box
-streamlit>=1.65

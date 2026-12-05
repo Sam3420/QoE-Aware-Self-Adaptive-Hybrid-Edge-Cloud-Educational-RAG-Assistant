@@ -160,25 +160,20 @@ def test_topic_without_vocabulary_runs_unplanned(runner, learner, recommend_call
     assert runner.get_state(tid)["values"]["progress"] == {}
 
 
-def test_plan_card_shows_goals_and_progress():
-    from streamlit.testing.v1 import AppTest
+def test_the_web_view_carries_the_plan_and_progress_the_goals_card_shows(services, vocab_dir, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
 
-    def card():
-        from frontend.views.learning_session import _plan_card
+    from tests.fake_web import make_app, make_backend
 
-        _plan_card({"session_plan": {"status": "ok", "query": {"concepts": ["Concept 1", "Concept 5"]}, "goals": [
-            {"concept_id": "concept_1", "name": "Concept 1", "description": "What concept 1 is about.",
-             "reason": "missed in this warmup test", "mastery": 0.33, "attempts": 1},
-            {"concept_id": "concept_5", "name": "Concept 5", "description": "What concept 5 is about.",
-             "reason": "low mastery 0.25 after 2 attempts", "mastery": 0.25, "attempts": 2}]},
-            "progress": {"goals": [{"concept_id": "concept_1", "status": "discussed"},
-                                   {"concept_id": "concept_5", "status": "not started"}],
-                         "suggestion": "Ask about Concept 5 next."}})
+    monkeypatch.setattr("matching.match_question", lambda text, topic_id: ("concept_1", 0.9))
+    backend = make_backend(services, tmp_path)
+    tid = backend.runner.start_session(services.app.create_learner("Plan learner"), TOPIC)["thread_id"]
+    pass_pretest(backend.runner, tid, ["B", *ANSWERS[1:]])
+    backend.runner.resume(tid, {"query": "How do plants make glucose from light?"})
 
-    at = AppTest.from_function(card, default_timeout=30).run()
-    assert not at.exception
-    text = " ".join(m.value for m in at.markdown)
-    assert "Your goals for this session" in text and "**Concept 1** · missed in this warmup test" in text
-    assert [c.value for c in at.caption][-1] == "Ask about Concept 5 next."
-    badges = [m.value for m in at.markdown if "-badge[" in m.value]  # st.badge renders as a markdown badge
-    assert len(badges) == 2 and "Discussed" in badges[0] and "Not started" in badges[1]
+    values = TestClient(make_app(backend)).get(f"/api/agent-sessions/{tid}").json()["values"]
+    goal = values["session_plan"]["goals"][0]
+    assert (goal["concept_id"], goal["name"], goal["reason"]) == ("concept_1", "Concept 1", MISSED)
+    assert goal["description"] == "What concept 1 is about."
+    assert {"concept_id": "concept_1", "status": "discussed"}.items() <= values["progress"]["goals"][0].items()
+    assert values["progress"]["suggestion"]

@@ -11,6 +11,8 @@ data/
 **/*.pyc
 .pytest_cache/
 *.egg-info/
+**/node_modules/
+frontend/dist/
 # copyrighted source material and benchmark scratch (same as .gitignore)
 **/*.pdf
 knowledge_prep/packages/*/chapter.txt

@@ -529,7 +529,8 @@ The project is designed around a modular architecture so individual components c
 Key technologies and concepts include:
 
 - Python
-- REST API
+- REST API (FastAPI)
+- React and TypeScript web app (Vite)
 - Database-backed persistence
 - Groq API
 - openai/gpt-oss-120b
@@ -577,6 +578,8 @@ docker run --init -p 127.0.0.1:8501:8501 -v "${PWD}/.env:/app/.env:ro" -v qoe-da
 Open http://localhost:8501. The first build downloads several GB (Python packages and the Ollama models).
 Learner data is kept in the `qoe-data` volume. The local model runs on the CPU. Speech models download on first use.
 
+The image builds the React web app and serves it, with its API, from one server on port 8501.
+
 ### With Langfuse (Docker Compose)
 
 ```bash
@@ -591,16 +594,29 @@ The passwords in `docker-compose.yml` are local-only defaults: do not expose the
 
 # Local Setup
 
-Install the project and test dependencies:
+The web interface is a React app (`frontend/`). One Python server (`webapi/`) serves it and the JSON API under
+`/api`. You need Python 3.13 and Node.js 22.
+
+Run these from the repository root:
 
 ```bash
-python -m pip install -e ".[test]"
+# one-time setup
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-speech.txt    # optional: ask by voice, read answers aloud
+npm --prefix frontend install
+
+# build the web app, then start the server
+npm --prefix frontend run build
+python -m uvicorn webapi.main:app --host 127.0.0.1 --port 8501
 ```
+
+Open http://localhost:8501. See [frontend/README.md](frontend/README.md) for the development server, an offline demo
+without API keys or models, and the list of pages.
 
 Run the test suite:
 
 ```bash
-pytest
+python -m pytest
 ```
 
 ---

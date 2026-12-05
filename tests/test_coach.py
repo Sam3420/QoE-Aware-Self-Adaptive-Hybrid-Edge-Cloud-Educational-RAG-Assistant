@@ -236,58 +236,43 @@ def test_accept_without_a_suggestion_is_re_asked(runner, learner):
     assert out["interrupt"]["type"] == "ask_question" and "no suggestion" in out["interrupt"]["error"]
 
 
-# --- the Streamlit page, end to end on stubs -------------------------------------------------------------------------
+# --- the web app, end to end on stubs --------------------------------------------------------------------------------
 
-def coach_page():
-    """The real learning-session page over the real graph on fake services (kept across reruns)."""
-    import threading
+def test_suggestion_button_runs_a_formative_check_through_the_web_api(services, vocab_dir, matched, tmp_path):
+    from fastapi.testclient import TestClient
 
-    import streamlit as st
-    from langgraph.checkpoint.memory import InMemorySaver
+    from tests.conftest import pick_video
+    from tests.fake_web import make_app, make_backend
 
-    from agent.graph import build_graph
-    from agent.runner import SessionRunner
-    from frontend.clients.agent_backend import AgentBackend
-    from frontend.utils import state as ui_state
-    from frontend.views import learning_session
-    from tests.conftest import ANSWERS, pass_pretest
+    backend = make_backend(services, tmp_path)
+    client = TestClient(make_app(backend))
+    learner = services.app.create_learner("Page learner")
+    tid = backend.runner.start_session(learner, "photosynthesis")["thread_id"]
+    pick_video(backend.runner, tid, backend.runner.resume(tid, {"answers": ["B", *ANSWERS[1:]]}))
+    backend.runner.resume(tid, {"query": "How do plants make glucose from light?"})
 
-    if "coach_backend" not in st.session_state:
-        from agent.deps import get_services
+    def reply(payload, expect):
+        step = client.post(f"/api/agent-sessions/{tid}/resume", json={"payload": payload, "expect": expect}).json()
+        assert step["ok"], step["error"]
+        return client.get(f"/api/agent-sessions/{tid}").json()["interrupt"]
 
-        backend = AgentBackend.__new__(AgentBackend)  # skip __init__: no real DB, checkpoint file or warm-up
-        backend.services, backend._lock = get_services(), threading.Lock()
-        backend.runner = SessionRunner(build_graph(InMemorySaver()))
-        learner = backend.services.app.create_learner("Page learner")
-        tid = backend.runner.start_session(learner, "photosynthesis")["thread_id"]
-        pass_pretest(backend.runner, tid, ["B", *ANSWERS[1:]])
-        backend.runner.resume(tid, {"query": "How do plants make glucose from light?"})
-        st.session_state["coach_backend"] = backend
-        st.session_state["coach_learner"] = {"id": learner, "display_name": "Page learner"}
-        ui_state.put(ui_state.AGENT_SESSION, tid)
-    learning_session.render(st.session_state["coach_backend"], st.session_state["coach_learner"])
+    pause = client.get(f"/api/agent-sessions/{tid}").json()["interrupt"]
+    assert pause["suggestion"]["label"].startswith("Quick check")
+    assert "mastery is 33%" in pause["suggestion"]["reason"]  # the line under the button
 
-
-def test_suggestion_button_runs_a_formative_check_in_the_ui(services, vocab_dir, matched):
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_function(coach_page, default_timeout=60).run()
-    assert not at.exception
-    suggestion = next(b for b in at.button if b.label.startswith("Quick check"))
-    assert any("mastery is 33%" in c.value for c in at.caption)  # the reason line
-    assert {"Watch another video", "Take the wrapup test"} <= {b.label for b in at.button}  # existing buttons stay
-
-    at = suggestion.click().run()
-    assert not at.exception and at.subheader[0].value == "Quick check: Concept 1"
-    at.radio[0].set_value(0)
-    at = next(b for b in at.button if b.label == "Check my answer").click().run()  # "Check my answer": A is right for stub item 1
-    assert not at.exception and any("Correct" in s.value for s in at.success)
-    at.radio[0].set_value(2)
-    at = next(b for b in at.button if b.label == "Check my answer").click().run()  # C is wrong for stub item 2
-    assert not at.exception
-    assert any("Practice check on Concept 1: 1 / 2 correct" in m.value for m in at.markdown)
-    assert any("Not quite" in e.value for e in at.error)
-    assert not any(b.label.startswith("Quick check") for b in at.button)  # a new suggestion, not the same check
-    backend = at.session_state["coach_backend"]
-    log = backend.runner.get_state(at.session_state["session"])["values"]["suggestion_log"]
+    check = reply({"accept_suggestion": True}, {"type": "ask_question"})
+    assert check["type"] == "formative_check" and check["concept"] == "Concept 1"
+    assert set(check["item"]) == {"item_id", "question", "options"}  # no answer key
+    second = reply({"answer": "A"}, {"type": "formative_check", "index": 0, "item": check["item"]})
+    assert second["feedback"]["correct"]  # A is right for stub item 1
+    # a second click on the first question is refused: the check is on its next question
+    stale = client.post(f"/api/agent-sessions/{tid}/resume", json={
+        "payload": {"answer": "A"}, "expect": {"type": "formative_check", "index": 0, "item": check["item"]}}).json()
+    assert not stale["ok"] and stale["error"].startswith("StaleReply")
+    after = reply({"answer": "C"}, {"type": "formative_check", "index": 1, "item": second["item"]})  # C is wrong
+    result = after["formative_result"]
+    assert (result["concept"], result["correct"], result["total"]) == ("Concept 1", 1, 2)
+    assert not result["results"][-1]["correct"]
+    assert not (after["suggestion"] or {}).get("label", "").startswith("Quick check")  # not the same check again
+    log = backend.runner.get_state(tid)["values"]["suggestion_log"]
     assert log == [{"question_no": 1, "action": "formative_check", "concept_id": "concept_1", "accepted": True}]

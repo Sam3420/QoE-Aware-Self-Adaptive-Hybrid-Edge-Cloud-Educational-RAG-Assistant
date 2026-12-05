@@ -4,7 +4,7 @@ import wave
 
 import numpy as np
 
-TARGET_RATE = 16_000  # what Whisper expects (Streamlit's chat_input records at this rate by default)
+TARGET_RATE = 16_000  # what Whisper expects (the web app sends recordings at this rate: frontend/src/audio.ts)
 
 
 class AudioError(ValueError):

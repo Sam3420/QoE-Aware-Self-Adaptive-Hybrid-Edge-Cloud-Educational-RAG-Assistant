@@ -22,7 +22,7 @@ authenticated user can manage, so it cannot provide transcripts for arbitrary pu
 | Decision | `agent/recommendations.py` | Learner needs, strategy selection (kNN over past runs), run/event lifecycle |
 | DB | `app/db/models/recommendation.py`, `app/db/repositories/recommendation.py` | `recommendation_runs`, `recommendation_items`, `recommendation_events` |
 | API | `app/api/routes/recommendations.py` | HTTP endpoints |
-| UI | `frontend/views/recommendations.py` | "Video recommendations" page; "Find videos for what I missed" on the session summary |
+| UI | `frontend/src/pages/Recommendations.tsx` | "Video recommendations" page; "Find videos for what I missed" on the session summary |
 
 ## Setup
 
@@ -37,7 +37,7 @@ authenticated user can manage, so it cannot provide transcripts for arbitrary pu
 YOUTUBE_API_KEY=your-key-here
 ```
 
-Restart Streamlit and/or uvicorn after editing `.env`.
+Restart the server after editing `.env`.
 
 ### 2. Transcript library
 ```powershell
@@ -286,7 +286,7 @@ A search failure (bad key, quota, network) returns 200 with `status: "failed"` a
 | `tests/test_youtube_ranking.py` | Weight validation, missing-feature rule, every feature, hard filters, query building, and a synthetic catalogue with a known correct ranking. Also the metadata-only strategy, transcripts disabled, exclusions, history lookup, failure degradation, the transcript time budget and instrumentation |
 | `tests/test_recommendation_coordinator.py` | Persistence, gap concepts from the warmup test, events → outcomes → reward, dismissed exclusion and revision, kNN strategy choice, learning gain around the run, validation, failed runs, metric definitions |
 | `tests/test_recommendation_api.py` | HTTP round trip and error codes |
-| `tests/test_recommendations_page.py` | Streamlit `AppTest`: search → cards → "Helpful" event → reward; the missing-key state |
+| `tests/test_web_api.py` | The web app's API: ranked videos → "Helpful"-style events → reward; the missing-key state |
 
 ## Limitations
 
