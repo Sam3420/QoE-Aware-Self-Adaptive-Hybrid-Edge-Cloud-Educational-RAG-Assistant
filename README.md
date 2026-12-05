@@ -552,7 +552,7 @@ Configuration is loaded from environment variables and optional `.env` values.
 
 API credentials and other secrets must **never be hard-coded**.
 
-Create a local `.env` file based on `.env.example` and provide the required credentials.
+Create a `.env` file in the repository root and provide the required credentials.
 
 Example configuration values include:
 
@@ -562,7 +562,7 @@ GROQ_MODEL=openai/gpt-oss-120b
 YOUTUBE_API_KEY=
 ```
 
-The exact variables required by the current implementation are documented in `.env.example`.
+The main variables are listed in [frontend/README.md](frontend/README.md#configuration-env-in-the-repository-root).
 
 ---
 
@@ -604,6 +604,8 @@ Run these from the repository root:
 python -m pip install -r requirements.txt
 python -m pip install -r requirements-speech.txt    # optional: ask by voice, read answers aloud
 npm --prefix frontend install
+ollama pull gemma3:1b          # needs Ollama (https://ollama.com): the local model
+ollama pull nomic-embed-text   # and the embeddings that retrieval uses by default
 
 # build the web app, then start the server
 npm --prefix frontend run build

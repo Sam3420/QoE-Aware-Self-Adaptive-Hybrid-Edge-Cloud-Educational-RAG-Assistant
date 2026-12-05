@@ -51,7 +51,7 @@ npm --prefix frontend run build
 It runs the real agent graph on fake retrieval, LLM, YouTube and speech services, with a temporary database. Nothing
 is written to `data/`.
 
-### Optional: local LLM and embeddings (Ollama)
+### Local LLM and embeddings (Ollama)
 
 The agent's local route and its default embedder use [Ollama](https://ollama.com):
 
