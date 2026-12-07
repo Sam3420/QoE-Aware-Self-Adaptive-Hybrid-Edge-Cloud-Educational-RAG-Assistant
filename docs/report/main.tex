@@ -1,0 +1,189 @@
+% =====================================================================================================
+% S7 Project Report - QoE Aware Agentic Framework for Adaptive Digital Learning Assistance
+% Build: pdflatex main && pdflatex main && pdflatex main   (or upload the docs/report folder to Overleaf)
+% Before submission fill in the three fields marked TODO below and add the logo file (optional).
+% =====================================================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,left=1.25in,right=1in,top=1in,bottom=1in,headheight=15pt]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{pdflscape}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{fancyhdr}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\parskip}{4pt}
+\graphicspath{{figures/}}
+\urlstyle{same}
+
+% ----- Report details --------------------------------------------------------------------------------
+\newcommand{\reporttitle}{QoE Aware Agentic Framework for Adaptive Digital Learning Assistance}
+\newcommand{\guidename}{Dhivvya J P}
+\newcommand{\guidedesignation}{Assistant Professor (Sr.\ Gd.), School of Computing, Amritapuri}
+\newcommand{\coordinatorname}{Dr.\ Tintu Vijayan}
+\newcommand{\chairpersonname}{[Chairperson name]}   % TODO: name of the CSE chairperson
+\newcommand{\submissiondate}{[DD-MM-2026]}          % TODO: date the guide signs
+\newcommand{\submissionmonth}{NOVEMBER 2026}         % TODO: check month of submission
+
+% ----- Page style ------------------------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\small\itshape \reporttitle}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyhead[C]{\small\itshape \reporttitle}\fancyfoot[C]{\thepage}}
+
+\begin{document}
+
+% ===== Title page ======================================================================================
+\begin{titlepage}
+  \centering
+  {\LARGE\bfseries \reporttitle\par}
+  \vspace{1.2cm}
+  {\large Project report submitted in partial fulfilment of the requirements for the award of the degree
+  of\par}
+  \vspace{0.5cm}
+  {\large\bfseries BACHELOR OF TECHNOLOGY\par}
+  {\large in\par}
+  {\large\bfseries COMPUTER SCIENCE AND ENGINEERING\par}
+  \vspace{1cm}
+  {\large Submitted by\par}
+  \vspace{0.3cm}
+  {\large
+  \begin{tabular}{ll}
+    Samridhi Singh & AM.SC.U4CSE23251 \\
+    Vani Sugovind S R & AM.SC.U4CSE23266 \\
+  \end{tabular}\par}
+  \vspace{1cm}
+  {\large Under the guidance of\par}
+  \vspace{0.2cm}
+  {\large\bfseries \guidename\par}
+  {\large \guidedesignation\par}
+  \vfill
+  \IfFileExists{figures/amrita_logo.png}{\includegraphics[width=4.5in]{amrita_logo.png}\par\vspace{0.6cm}}{}
+  {\large\bfseries AMRITA SCHOOL OF COMPUTING\\ AMRITA VISHWA VIDYAPEETHAM\\ AMRITAPURI CAMPUS\\
+  KOLLAM 690525\par}
+  \vspace{0.5cm}
+  {\large\bfseries \submissionmonth\par}
+\end{titlepage}
+
+% ===== Bonafide certificate ============================================================================
+\thispagestyle{empty}
+\begin{center}
+  \IfFileExists{figures/amrita_logo.png}{\includegraphics[width=3.7in]{amrita_logo.png}\par\vspace{0.4cm}}{}
+  {\large\bfseries DEPARTMENT OF COMPUTER SCIENCE AND ENGINEERING\par}
+  {Amrita School of Computing, Amritapuri Campus\par}
+  \vspace{1cm}
+  {\Large\bfseries BONAFIDE CERTIFICATE\par}
+\end{center}
+\vspace{0.6cm}
+This is to certify that the project report entitled ``\reporttitle'', submitted by Samridhi Singh
+(AM.SC.U4CSE23251) and Vani Sugovind S R (AM.SC.U4CSE23266), in partial fulfilment of the requirements for
+the award of the degree of Bachelor of Technology in Computer Science and Engineering at Amrita Vishwa
+Vidyapeetham, is a bonafide record of the work carried out by them under my guidance and supervision at
+Amrita School of Computing, Amritapuri, during Semester~7 of the academic year 2026--2027.
+
+\vspace{2cm}
+\noindent
+\begin{tabular}{@{}p{0.5\linewidth}p{0.45\linewidth}@{}}
+  \guidename & \coordinatorname \\
+  Project Guide & Project Coordinator \\
+  Signature & Signature \\[2.2cm]
+  \chairpersonname & \\
+  Chairperson, CSE & Reviewers \\
+  Signature & Signature \\
+\end{tabular}
+
+\vspace{1.5cm}
+\noindent Place: Amritapuri\\
+Date: \submissiondate
+\clearpage
+
+% ===== Declaration =====================================================================================
+\thispagestyle{empty}
+\begin{center}
+  \IfFileExists{figures/amrita_logo.png}{\includegraphics[width=3.7in]{amrita_logo.png}\par\vspace{0.4cm}}{}
+  {\large\bfseries DEPARTMENT OF COMPUTER SCIENCE AND ENGINEERING\par}
+  {Amrita School of Computing, Amritapuri Campus\par}
+  \vspace{1cm}
+  {\Large\bfseries DECLARATION\par}
+\end{center}
+\vspace{0.6cm}
+We, Samridhi Singh (AM.SC.U4CSE23251) and Vani Sugovind S R (AM.SC.U4CSE23266), hereby declare that the
+project entitled ``\reporttitle'' is a record of our original work carried out under the guidance of
+\guidename, \guidedesignation, Department of Computer Science and Engineering, Amrita Vishwa
+Vidyapeetham, Amritapuri. To the best of our knowledge, this work has not formed the basis for the award
+of any degree, diploma, fellowship or similar qualification to any candidate at any university. All
+sources and contributions of others have been appropriately acknowledged.
+
+\vspace{1cm}
+\noindent Place: Amritapuri\\
+Date: \submissiondate
+
+\vspace{1cm}
+\noindent
+\begin{tabular}{@{}p{0.5\linewidth}p{0.45\linewidth}@{}}
+  \textbf{Student details} & \textbf{Signature of the student} \\[0.3cm]
+  Samridhi Singh, AM.SC.U4CSE23251 & \\[1cm]
+  Vani Sugovind S R, AM.SC.U4CSE23266 & \\
+\end{tabular}
+
+\vspace{1.5cm}
+\noindent Project Guide: \guidename\\[0.5cm]
+Signature of the Project Guide:
+\clearpage
+
+% ===== Front matter ====================================================================================
+\pagenumbering{roman}
+
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+% TODO: adjust to your own words; name only people who agreed to be named.
+We thank our project guide, \guidename, \guidedesignation, for the guidance throughout the project, for
+reviewing our design and results, and for the advice on how to evaluate the work honestly. We thank the
+project coordinator, \coordinatorname, and the reviewers for their feedback at each review, and the
+Department of Computer Science and Engineering and Amrita Vishwa Vidyapeetham, Amritapuri, for the
+facilities and support that made this work possible. We also thank NCERT for making the textbooks freely
+available, and the developers of the open-source models and libraries on which the system is built.
+Finally, we thank our families and friends for their support.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\input{abstract}
+
+\tableofcontents
+\clearpage
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+\clearpage
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+\clearpage
+
+% ===== Main matter =====================================================================================
+\pagenumbering{arabic}
+
+\input{chapter1_introduction}
+\input{chapter2_problem}
+\input{chapter3_literature}
+\input{chapter4_requirements}
+\input{chapter5_methodology}
+\input{chapter6_results}
+\input{chapter7_conclusion}
+
+\input{references}
+
+\appendix
+\input{appendix_a}
+
+\end{document}

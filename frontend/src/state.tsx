@@ -2,8 +2,8 @@
 // them), live status, the open learning session and the agent step that is running. Everything shown is re-read from
 // the server; only ids and preferences are kept in the browser.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, checkHealth, errorText, streamStep, type Heard } from "./api";
-import type { Config, Health, Learner, Reading, SessionView, Status, Step } from "./types";
+import { api, ApiError, checkHealth, errorText, onSignedOut, streamStep, type Heard } from "./api";
+import type { Config, Health, Learner, Me, Reading, SessionView, Status, Step } from "./types";
 import { useLoad } from "./useLoad";
 
 export const PAGE_IDS = [
@@ -19,6 +19,15 @@ export const PAGE_IDS = [
   "capabilities",
 ] as const;
 export type PageId = (typeof PAGE_IDS)[number];
+
+// What a student may open (the server enforces the same split: webapi/auth.py STUDENT_ROUTES).
+export const STUDENT_PAGES: readonly PageId[] = ["session", "profile", "history"];
+
+export interface Auth {
+  phase: "checking" | "signed-out" | "signed-in";
+  me?: Me;
+  error?: string; // the server could not be reached while checking
+}
 
 export interface Ids {
   learner: string | null;
@@ -119,10 +128,47 @@ function useAppState() {
 
   const setId = useCallback((key: keyof Ids, value: string | null) => setIds((old) => ({ ...old, [key]: value })), []);
 
-  // ---- server status ------------------------------------------------------------------------
-  const learners = useLoad<Learner[]>("learners", () => api.get("/learners"));
-  const status = useLoad<Status>("status", () => api.get("/status"));
-  const config = useLoad<Config>("config", () => api.get("/config"));
+  // ---- sign-in ------------------------------------------------------------------------------
+  const [auth, setAuth] = useState<Auth>({ phase: "checking" });
+  const checkAuth = useCallback(async () => {
+    try {
+      setAuth({ phase: "signed-in", me: await api.get<Me>("/auth/me") });
+    } catch (error) {
+      setAuth(error instanceof ApiError && error.status === 401 ? { phase: "signed-out" } : { phase: "checking", error: errorText(error) });
+    }
+  }, []);
+  useEffect(() => {
+    void checkAuth();
+    onSignedOut(() => setAuth({ phase: "signed-out" })); // an expired cookie mid-use brings the sign-in back
+  }, [checkAuth]);
+  const signedIn = auth.phase === "signed-in" ? auth.me : undefined;
+  const role = signedIn?.user.role ?? null;
+  const isAdmin = role === "admin";
+  const allowedPages: readonly PageId[] = isAdmin ? PAGE_IDS : STUDENT_PAGES;
+
+  const signIn = useCallback((me: Me) => setAuth({ phase: "signed-in", me }), []);
+  useEffect(() => {
+    // ids remembered in this browser may belong to someone else: start clean when another user signs in
+    if (!signedIn) return;
+    const previous = stored<{ username: string | null }>("qoe.user", { username: null }).username;
+    if (previous === signedIn.user.username) return;
+    remember("qoe.user", { username: signedIn.user.username });
+    setIds({ learner: signedIn.user.role === "student" ? signedIn.user.learner_id : null, session: null, api_session: null });
+  }, [signedIn]);
+  const signOut = useCallback(async () => {
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      setIds({ learner: null, session: null, api_session: null });
+      setAuth({ phase: "signed-out" });
+    }
+  }, []);
+
+  // ---- server status (loaded once signed in; keyed by user so another login re-reads them) ---------
+  const user = signedIn?.user.username ?? null;
+  const learners = useLoad<Learner[]>(user && `learners-${user}`, () => api.get("/learners"));
+  const status = useLoad<Status>(user && `status-${user}`, () => api.get("/status"));
+  const config = useLoad<Config>(user && `config-${user}`, () => api.get("/config"));
   const health = useLoad<Health>("health", checkHealth);
   const refreshStatus = () => {
     status.reload();
@@ -221,6 +267,12 @@ function useAppState() {
     [],
   );
 
+  // a student always works as their own learner
+  const ownLearner = signedIn?.user.role === "student" ? signedIn.user.learner_id : null;
+  useEffect(() => {
+    if (ownLearner && ids.learner !== ownLearner) switchLearner(ownLearner);
+  }, [ownLearner, ids.learner, switchLearner]);
+
   // a restored learner id that is no longer in the database (checked once, against the first list)
   const checked = useRef(false);
   useEffect(() => {
@@ -235,6 +287,7 @@ function useAppState() {
   const learner = learners.data?.find((l) => l.id === ids.learner) ?? null;
 
   return {
+    auth, checkAuth, signIn, signOut, role, isAdmin, allowedPages,
     page, go, ids, setId, switchLearner, flashes, flash, dismiss,
     learners, learner, status, config, health, refreshStatus,
     session: current, refreshSession,

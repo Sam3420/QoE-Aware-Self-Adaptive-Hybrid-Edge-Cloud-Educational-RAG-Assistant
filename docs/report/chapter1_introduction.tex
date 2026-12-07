@@ -1,0 +1,121 @@
+% =====================================================================================================
+% Chapter 1 - Introduction
+% =====================================================================================================
+\chapter{Introduction}
+\label{ch:intro}
+
+\section*{Background and motivation}
+
+Education supports social and economic development, but access to good learning resources and to
+personalised learning support is not equal for all learners. Platforms such as YouTube offer many
+educational videos, yet learners still need help to understand difficult concepts, to find out which
+concepts they have not mastered and to decide what to study next~\cite{schmucker2024}.
+
+Large language models (LLMs) can answer such questions, but their answers may contain incorrect
+information. Retrieval-augmented generation (RAG) grounds an answer in retrieved source text~\cite{lewis2020rag},
+and corrective retrieval checks whether the retrieved text is good enough before it is
+used~\cite{yan2024crag}. Both depend on where the model runs: a large model in the cloud is accurate but
+needs a working network, while a small model on the learner's own device works offline but is weaker,
+and network conditions and limited computing resources directly affect response time and
+reliability~\cite{habibi2025}. A system that always uses one configuration is therefore either slow and
+fragile on a poor network or less accurate on a good one.
+
+This project proposes a proactive, Quality of Experience (QoE)-aware educational assistant. The learner
+selects a topic, takes a short diagnostic \emph{warm-up test} (a pre{-}test) and chooses a recommended YouTube video; questions are answered from the
+lesson notes and the video's transcript. A coach sets concept-level learning goals, tracks mastery and
+suggests the next step after every answer. At run time, the framework chooses for each session whether
+answers are generated on the device (the \emph{edge}) or in the cloud, based on measured QoE and resource
+use in similar past sessions. The framework was evaluated in a system-level benchmark without learners,
+using real answers and timings under measured and emulated network conditions (Chapter~\ref{ch:results}).
+QoE is used as a modelled measure, not as direct evidence of learner satisfaction or learning.
+
+\section*{Alignment with the United Nations Sustainable Development Goals}
+
+The project primarily aligns with Sustainable Development Goal (SDG)~4, Quality Education, ``Ensure
+inclusive and equitable quality education and promote lifelong learning opportunities for
+all''~\cite{un_sdg4}. Table~\ref{tab:sdg} explains its relation to the relevant targets.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Relevance of the project to Sustainable Development Goals (SDGs).}
+  \label{tab:sdg}
+  \begin{tabular}{p{0.28\linewidth}p{0.64\linewidth}}
+    \toprule
+    SDG target & Relevance to the project \\
+    \midrule
+    Target 4.1 -- Quality primary and secondary education &
+      The system provides supplementary explanations, topic-specific assessment and progress-oriented
+      learning support. These complement formal education; they do not by themselves establish better
+      learning outcomes or school completion. \\
+    Target 4.5 -- Equal access to education &
+      This target addresses disparities, including those between rural and urban learners. Grounded
+      help that keeps working on an ordinary laptop and an unreliable network (Chapter~\ref{ch:results})
+      aims to make digital learning resources usable for learners with limited connectivity or
+      supplementary support. \\
+    Target 4.a -- Inclusive and effective learning environments &
+      The proactive coach, formative checks, speech input and read-aloud answers aim at a more
+      responsive and accessible digital learning environment. The contribution concerns the learning
+      software, not physical school infrastructure. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The intended beneficiaries are school learners who study from digital content and would benefit from
+additional, context-aware help. This alignment is a potential contribution to SDG~4: the evaluation
+shows that the system works technically under varying conditions, not that it has improved learning.
+
+\section{Objectives}
+\label{sec:objectives}
+
+\begin{itemize}
+  \item \textbf{O1:} Build a grounded RAG/CRAG tutor, demonstrated on five NCERT Biology chapters.
+    \emph{Evaluation:} faithfulness (grounding score) $\geq 0.75$, answer accuracy and retrieval accuracy
+    on test questions. \emph{Deliverable:} working question-answering pipeline.
+  \item \textbf{O2:} Answer questions on the edge or in the cloud according to the session's runtime
+    policy, using five predefined policies. \emph{Evaluation:} accuracy, latency, energy and data per
+    policy compared with cloud-only answering. \emph{Deliverable:} hybrid router with policies P1--P5.
+  \item \textbf{O3:} Select the policy adaptively from similar past sessions using QoE and resource
+    efficiency. \emph{Evaluation:} session utility and regret of adaptive selection compared with the best
+    fixed policy and the hindsight optimum under a changing network. \emph{Deliverable:} QoE model and
+    experience-based policy selector.
+  \item \textbf{O4:} Personalise learning with mastery tracking, coaching and video recommendation.
+    \emph{Evaluation:} learning gain between the warm-up and wrap-up tests with coaching on versus off (requires
+    a user study; this report evaluates the mechanisms and their cost). \emph{Deliverable:} coaching
+    module and recommendation service.
+  \item \textbf{O5:} Add speech input and output for accessibility. \emph{Evaluation:} transcription
+    accuracy and speech latency. \emph{Deliverable:} microphone input and read-aloud answers.
+\end{itemize}
+
+\section{Scope and constraints}
+\label{sec:scope}
+
+The framework is subject-independent: a subject enters it only through a content package. To build and
+test it, the scope is limited to a case study of five Biology chapters of the NCERT Class~X Science
+textbook~\cite{ncert2026}. Within this case study the system provides a warm-up test, grounded question
+answering with RAG and CRAG, YouTube video recommendation, concept mastery tracking, proactive coaching, a
+parallel wrap-up test, speech input and output, and QoE-aware choice between a local and a cloud model. It
+does not train or fine-tune models and does not replace teachers. Learners are assumed to have a laptop
+with a browser and occasional internet access. The main constraints are a single laptop as the edge
+device, a 1-billion-parameter local model, free-tier cloud API rate limits, a YouTube quota of 10{,}000
+units per day, content that still needs human review, and an evaluation without learners.
+
+\section{Project report organization}
+\label{sec:organization}
+
+The remainder of this report has six chapters and one appendix.
+\begin{itemize}
+  \item \textbf{Chapter~\ref{ch:problem}, Problem Definition}, states the problem and the limitations of
+    existing systems.
+  \item \textbf{Chapter~\ref{ch:literature}, Literature Review}, reviews ten works on AI tutors,
+    retrieval-augmented generation, edge--cloud inference, LLM routing and QoE optimisation, and
+    identifies the gap addressed.
+  \item \textbf{Chapter~\ref{ch:requirements}, Requirements}, specifies the functional and non-functional
+    requirements, hardware, software and data.
+  \item \textbf{Chapter~\ref{ch:methodology}, Proposed Methodology}, describes the architecture, the
+    session workflow and proactive coach, the hybrid RAG pipeline, the QoE and resource model, the
+    adaptive policy selectors and the evaluation procedure.
+  \item \textbf{Chapter~\ref{ch:results}, Results and Analysis}, reports the benchmark results, compares
+    the strategies, discusses each objective and states the limitations.
+  \item \textbf{Chapter~\ref{ch:conclusion}, Conclusion}, summarises the findings and future work.
+  \item \textbf{Appendix~\ref{app:code}} explains how to obtain the source code and reproduce the results.
+\end{itemize}

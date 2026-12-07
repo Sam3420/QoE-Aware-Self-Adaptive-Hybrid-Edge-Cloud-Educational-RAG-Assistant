@@ -3,7 +3,7 @@ import re
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings as get_app_settings
@@ -11,6 +11,7 @@ from config import settings
 from knowledge_prep.catalog import topic_label
 from services import speech
 from webapi import data
+from webapi.auth import current_user
 from webapi.backend import AgentBackend
 from webapi.deps import get_backend
 from webapi.serialize import clean
@@ -48,9 +49,13 @@ def _providers(backend: AgentBackend) -> list[dict[str, Any]]:
 
 
 @router.get("/status")
-def status(backend: AgentBackend = Depends(get_backend)) -> dict[str, Any]:
+def status(request: Request, backend: AgentBackend = Depends(get_backend)) -> dict[str, Any]:
     """Cheap live checks for the sidebar and dashboard (never waits for a running session step)."""
     db = data.database_status(backend.services.app.session_factory)
+    user = current_user(request)
+    if user is not None and not user.is_admin:  # a student needs only "is it working", not paths and counts
+        return clean({"db": {"ok": db.ok, "url": "", "counts": {}, "error": db.error and "database unavailable"},
+                      "providers": _providers(backend), "embedder": "", "topics_total": 0, "topics_ready": 0})
     topics = backend.topics()
     return clean({"db": db.__dict__, "providers": _providers(backend), "embedder": backend.embedder_name,
                   "topics_total": len(topics),

@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Library,
   ListChecks,
+  LogOut,
   MessageSquare,
   MonitorPlay,
   RefreshCw,
@@ -146,8 +147,24 @@ function SystemStatus() {
   );
 }
 
+function Account() {
+  const { auth, signOut, isAdmin } = useApp();
+  const me = auth.me;
+  if (!me?.auth_enabled) return null; // login off: nothing to sign out of
+  return (
+    <div className="sidebar-block">
+      <Caption>
+        Signed in as <strong>{me.user.display_name || me.user.username}</strong> ({isAdmin ? "admin" : "student"})
+      </Caption>
+      <Button icon={LogOut} onClick={() => void signOut()}>
+        Sign out
+      </Button>
+    </div>
+  );
+}
+
 export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
-  const { page, go, status, config } = useApp();
+  const { page, go, status, config, isAdmin, allowedPages } = useApp();
   const c = config.data;
   return (
     <aside className={`sidebar ${open ? "open" : ""}`}>
@@ -156,7 +173,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
         <div className="brand-sub">Self-adaptive hybrid edge-cloud learning agent</div>
       </div>
       <nav aria-label="Pages">
-        {PAGE_IDS.map((id) => {
+        {PAGE_IDS.filter((id) => allowedPages.includes(id)).map((id) => {
           const [label, Icon] = PAGE_TITLES[id];
           return (
             <a
@@ -176,11 +193,13 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
           );
         })}
       </nav>
-      <LearnerPicker />
-      <SystemStatus />
+      <Account />
+      {isAdmin && <LearnerPicker />}
+      {isAdmin && <SystemStatus />}
       <Expander title="Accessibility" icon={Accessibility}>
         <VoiceSettings />
       </Expander>
+      {isAdmin && (
       <Expander title="Runtime configuration">
         <Caption>Read from config.py / app/core/config.py (.env). Restart the server after editing .env.</Caption>
         <Json
@@ -200,6 +219,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
           }
         />
       </Expander>
+      )}
     </aside>
   );
 }

@@ -1,0 +1,63 @@
+% =====================================================================================================
+% Chapter 2 - Problem Definition
+% =====================================================================================================
+\chapter{Problem Definition}
+\label{ch:problem}
+
+\section{Problem statement}
+\label{sec:problem}
+
+Learners who study from online videos need help to find suitable content, understand difficult concepts
+and decide what to study next. Video platforms do not provide this guidance, and AI question-answering
+systems that could provide it depend on three conditions that change while they are used: the quality of
+the retrieved evidence, the network connection to the cloud and the computing resources of the learner's
+device. A fixed configuration cannot serve all of these conditions: always using the cloud model fails or
+stalls when the network does, and always using a local model gives less accurate answers when the network
+would have allowed better ones.
+
+The problem addressed is therefore how to build an educational assistant that (i) gives correct answers
+grounded in the learning material, (ii) proactively guides the learner towards weak concepts, and
+(iii) chooses at run time where and how answers are generated, so that quality of experience stays high
+and resource use stays low as conditions change.
+
+\textbf{Stakeholders.} School learners (the users), teachers and content curators (who prepare and review
+learning material), and researchers (who monitor and evaluate the system).
+
+\textbf{Inputs.} Student ID and learner profile, selected topic, warm-up test answers, selected YouTube video
+and its transcript, learner questions (typed or spoken), and runtime conditions (network round-trip time,
+CPU and memory load).
+
+\textbf{Outputs.} Video recommendations, grounded answers (optionally read aloud), learning goals and
+next-step suggestions, wrap-up test score and learning gain, and the runtime policy of the next session
+together with the QoE and resource-efficiency record of the completed one.
+
+\textbf{Consequences if unsolved.} Learners on weak or intermittent networks get slow, failed or
+ungrounded answers; learners on good networks get weaker answers than possible; and the assistant stays
+reactive, leaving the learner to discover their own gaps.
+
+\section{Existing system and limitations}
+\label{sec:existing}
+
+Existing work covers the separate parts of this problem but not their combination
+(Chapter~\ref{ch:literature}):
+\begin{itemize}
+  \item \textbf{Video platforms} provide content but no concept tracking, assessment or proactive
+    guidance.
+  \item \textbf{LLM-based tutors}~\cite{tebourbi2025,schmucker2024} provide dialogue, scaffolding and
+    grounding in teacher material, but run one fixed model configuration and do not consider the network
+    or the device.
+  \item \textbf{RAG and corrective RAG}~\cite{lewis2020rag,yan2024crag} ground answers in retrieved text,
+    but assume a capable model and, in CRAG, web search, i.e.\ a working network.
+  \item \textbf{Edge inference and LLM routing}~\cite{habibi2025,ong2024routellm,chen2023frugalgpt}
+    reduce latency or cost by choosing where or which model runs, but are evaluated on generic tasks,
+    assume the cloud is reachable, and measure neither grounding nor learning.
+  \item \textbf{QoE-driven network optimisation}~\cite{liu2025lameta} adapts to user experience, but in
+    simulated networks and not in education.
+\end{itemize}
+The gap is a system that combines grounded, proactive tutoring with QoE- and resource-aware runtime
+adaptation between edge and cloud, and that is evaluated on answer quality, latency, energy and data
+under changing networks. The proposed framework (Chapter~\ref{ch:methodology}) addresses this gap. It was
+evaluated with a system-level benchmark: answer accuracy and faithfulness, latency, energy, data,
+behaviour during network outages and the quality of adaptive policy selection
+(Chapter~\ref{ch:results}). Learner satisfaction and learning gain require a user study and are outside
+the scope of this evaluation.

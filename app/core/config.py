@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     mcq_context_chunks: int = Field(default=5, gt=0)
     mcq_max_tokens: int = Field(default=1024, gt=0)
 
+    # Web app login (webapi/auth.py). With AUTH_ENABLED=false every visitor is an admin: only for a server that is
+    # reachable from this machine alone. AUTH_SECRET signs the session cookie; when it is unset, a random secret is
+    # created once in data/auth_secret.
+    auth_enabled: bool = True
+    auth_secret: SecretStr | None = None
+    auth_session_hours: float = Field(default=12.0, gt=0)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

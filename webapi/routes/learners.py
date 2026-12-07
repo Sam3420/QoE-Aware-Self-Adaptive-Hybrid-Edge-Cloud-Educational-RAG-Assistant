@@ -1,12 +1,13 @@
 """Learners: profile, assessments, concept mastery, session history and the plain API chat."""
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.domain.enums import CompetencyLevel, PreferredLanguage
 from knowledge_prep.catalog import TOPICS, topic_label
 from webapi import data
+from webapi.auth import current_user
 from webapi.backend import AgentBackend
 from webapi.deps import get_backend, require_learner
 from webapi.serialize import clean
@@ -37,8 +38,12 @@ def options() -> dict[str, Any]:
 
 
 @router.get("/learners")
-def learners(backend: AgentBackend = Depends(get_backend)) -> list[dict[str, Any]]:
-    return clean(data.list_learners(_factory(backend)))
+def learners(request: Request, backend: AgentBackend = Depends(get_backend)) -> list[dict[str, Any]]:
+    rows = data.list_learners(_factory(backend))
+    user = current_user(request)
+    if user is not None and not user.is_admin:  # a student sees only their own profile
+        rows = [r for r in rows if r["id"] == user.learner_id]
+    return clean(rows)
 
 
 @router.post("/learners", status_code=201)

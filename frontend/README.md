@@ -79,7 +79,23 @@ Rules the server enforces:
   `webapi/views.py` are sent to the browser, and test questions are sent without their answers.
 - **No double submits.** A reply says which step it answers. If the session has moved on, it is refused.
 - **No secrets.** `/api/config` reports whether a key is set, never its value.
-- **No login.** Keep the server on `127.0.0.1` (the Docker commands publish it there only).
+- **Sign-in with two roles** (`webapi/auth.py`, on by default). An **admin** sees every page and API. A **student**
+  is tied to one learner and sees only the learning session, their profile and their history; the server refuses
+  every other call (403) and every call about another learner or another learner's session. The API docs (`/docs`)
+  are for admins only. Create logins with `scripts/create_user.py` (see below). `AUTH_ENABLED=false` turns sign-in
+  off (everyone is an admin): only for a server reachable from this machine alone.
+
+### Logins
+
+```powershell
+.venv\Scripts\python scripts\create_user.py admin teacher                 # prompts for a password
+.venv\Scripts\python scripts\create_user.py students P01 P02 P03 --passwords-out data\study_logins.csv
+.venv\Scripts\python scripts\create_user.py list                          # also: password / disable / enable
+```
+
+Passwords are stored as salted scrypt hashes; the session is an HttpOnly cookie signed with `AUTH_SECRET` (or a
+random secret created once in `data/auth_secret`), valid for `AUTH_SESSION_HOURS` (12). Five wrong passwords lock
+that username for five minutes. To let remote testers in, see `docker-compose.study.yml` (HTTPS tunnel included).
 
 ## Configuration (`.env` in the repository root)
 
@@ -92,6 +108,7 @@ Rules the server enforces:
 | `DATABASE_PATH` / `DATABASE_URL` | Server | default `data/app.db` |
 | `YOUTUBE_API_KEY` | Video recommendations | YouTube Data API v3 key; see [docs/recommendations.md](../docs/recommendations.md) |
 | `HF_TOKEN` | Speech-to-text model download | Only to download the gated SraVaani model; no LLM runs on Hugging Face. |
+| `AUTH_ENABLED`, `AUTH_SECRET`, `AUTH_SESSION_HOURS` | Sign-in | default `true`, a generated secret in `data/auth_secret`, `12` |
 
 Restart the server after editing `.env`; settings are read once at startup.
 

@@ -1,0 +1,256 @@
+% =====================================================================================================
+% Chapter 3 - Literature Review
+% Reviews 3.2.1-3.2.5 are the team's; 3.2.6-3.2.10 were added. Check every number in 3.2.6-3.2.10
+% against the papers before submission (numbers are taken from the papers' abstracts and main tables).
+% =====================================================================================================
+\chapter{Literature Review}
+\label{ch:literature}
+
+\section{Review scope and selection}
+\label{sec:review-scope}
+
+The review covers the five areas the framework combines: LLM-based tutoring and personalised learning,
+retrieval-augmented generation and its correction, evaluation of grounded answers, edge and hybrid
+edge--cloud LLM inference with model routing, and QoE-driven adaptation. Sources were searched in IEEE
+Xplore, ScienceDirect, the ACL Anthology and arXiv, using Google Scholar for forward and backward
+citation search. The keywords were combinations of \emph{LLM tutor}, \emph{intelligent tutoring system},
+\emph{personalized adaptive learning}, \emph{retrieval-augmented generation}, \emph{corrective RAG},
+\emph{RAG evaluation}, \emph{faithfulness}, \emph{edge LLM inference}, \emph{LLM routing},
+\emph{LLM cascade} and \emph{quality of experience}.
+
+Works were included if they (i) proposed a method, system or evaluation framework, not only a position,
+(ii) reported an evaluation, and (iii) addressed one of the five areas directly. Primary papers were
+preferred over surveys. The period is 2020--2025: 2020 marks the introduction of RAG, and most LLM tutor,
+routing and edge-inference work appeared from 2023. Ten works were selected; foundational methods used in
+the design (kernel regression, UCB, the Weber--Fechner law in QoE, statistical tests) are cited where they
+are used in Chapter~\ref{ch:methodology} and are not part of this review.
+
+\section{Descriptive review of literature works}
+\label{sec:review}
+
+\subsection{Artificial Intelligence Agents for Personalized Adaptive Learning}
+
+H.~Tebourbi, S.~Nouzri, Y.~Mualla and A.~Abbas-Turki (2025) in ``Artificial Intelligence Agents for
+Personalized Adaptive Learning''~\cite{tebourbi2025} investigate the limitations of intelligent tutoring
+systems in providing dynamic scaffolding, real-time adaptation and hallucination-free instruction in
+personalised digital education. The work proposes the AIA-PAL framework, a dual-layer multi-agent design
+with state-graph decision-making and teacher-grounded retrieval-augmented generation. The study is
+situated in a digital e-learning setting using LangGraph decision graphs, CrewAI multi-agent software
+(tutor, practical and teacher agents) and teacher-provided content. The authors assess the work through
+preliminary user testing with qualitative measures of scaffolding flexibility, student engagement and
+learning efficiency. They report improved scaffolding, higher engagement and better learning efficiency
+without hallucination, supported by preliminary observation; numerical values are not reported.
+Comparisons with static intelligent tutoring systems and stand-alone chatbots are included. The main
+limitations are the absence of quantitative benchmark results and of any network or edge--cloud
+adaptation. This work informs the present project through its LangGraph orchestration and
+teacher-grounded RAG design, and leaves open closed-loop QoE adaptation and edge--cloud routing.
+
+\subsection{Edge-LLM inference with cost-aware layer allocation and adaptive scheduling}
+
+S.~Habibi and \"O.~Er\c{c}etin (2025) in ``Edge-LLM inference with cost-aware layer allocation and
+adaptive scheduling''~\cite{habibi2025} investigate memory scarcity, communication overhead and queueing
+delay in distributed LLM inference at the edge. The work proposes a two-part framework: an auction-based
+mechanism that allocates model layers to edge devices, and a deadline-driven dynamic scheduler. The study
+is situated in a simulated heterogeneous edge network with execution deadlines, memory limits and
+changing priorities. The authors assess it through simulation, measuring communication overhead, task
+completion time and queueing delay. They report a 54.7\% reduction in communication overhead, a 36.9\%
+reduction in task completion time and a 39\% reduction in queueing delay compared with static allocation
+and performance-driven scheduling baselines. The main limitations are the simulation-only evaluation and
+the focus on low-level layer placement without application logic, answer quality or learners. This work
+informs the present project's resource monitoring, and leaves open retrieval-grounded answering and
+pedagogical support.
+
+\subsection{Ruffle \& Riley: an LLM-based conversational tutoring system}
+
+R.~Schmucker, M.~Xia, A.~Azaria and T.~Mitchell (2024) in ``Ruffle \& Riley: Insights from Designing and
+Evaluating a Large Language Model-Based Conversational Tutoring System''~\cite{schmucker2024} investigate
+the high authoring cost of conversational tutoring systems. The work proposes Ruffle \& Riley, which
+induces a tutoring script automatically from lesson text and runs it as a conversation between two LLM
+agents (a student agent and a professor agent) and the learner. The study is situated in online biology
+lessons with 200 participants in two between-subjects user studies. The authors assess the work with
+pre- and post-test scores, interaction logs and user-experience questionnaires. They report high
+engagement and perceived support, but longer completion times and no statistically significant
+difference in short-term learning gains compared with reading the lesson. Comparisons with a simple
+question-answering chatbot and with reading are included. The main limitations are the higher time cost
+and the absence of a learning advantage over reading. This work informs the present project's
+script-free, material-grounded tutoring and its use of pre/post-tests, and leaves open runtime adaptation
+to network and device and closed-loop experience tracking.
+
+\subsection{EduPlanner: LLM-based multi-agent instructional design}
+
+X.~Zhang, C.~Zhang, J.~Sun, J.~Xiao, Y.~Yang and Y.~Luo (2025) in ``EduPlanner: LLM-Based Multi-Agent
+Systems for Customized and Intelligent Instructional Design''~\cite{zhang2025eduplanner} investigate the
+inability of a single LLM to generate and iteratively refine customised instructional plans. The work
+proposes EduPlanner, in which evaluator, optimiser and question-analyst agents improve lesson plans in an
+adversarial loop, with a Skill-Tree model of learner knowledge. The study is situated in mathematics
+curriculum design using the GSM8K and Algebra datasets. The authors assess plans with the five-dimensional
+CIDDP measure (clarity, integrity, depth, practicality, pertinence) and ablation studies. They report that
+the multi-agent loop produces better plans than single-LLM generation and ablated variants; specific
+gains are not stated in the abstract. The main limitations are the restriction to offline plan design
+without live sessions or runtime adaptation. This work informs the present project's concept-level
+learner model and automatic content quality checks, and leaves open real-time grounded answering and
+edge--cloud execution.
+
+\subsection{LAMeTA: intent-aware agentic network optimisation}
+
+Y.~Liu, G.~Liu, J.~Wang, R.~Zhang, D.~Niyato, G.~Sun, Z.~Xiong and Z.~Han (2025) in ``LAMeTA: Intent-Aware
+Agentic Network Optimization via a Large AI Model-Empowered Two-Stage Approach''~\cite{liu2025lameta}
+investigate the failure of generic deep reinforcement learning (DRL) to capture user intent in agentic
+networks. The work proposes LAMeTA, which distils intent knowledge from a large AI model into an
+edge-deployable model and optimises an intent-aware QoE with symbiotic reinforcement learning. The study
+is situated in a simulated agentic network of 81 autonomous agents serving natural-language requests. The
+authors assess intent prediction with mean squared error (MSE) and service quality with an intent-aware
+QoE score. They report up to 22.5\% lower MSE and up to 23.5\% higher intent-aware QoE than generic DRL.
+The main limitations are the simulated setting and the focus on network service chains rather than
+education. This work informs the present project's formulation of QoE as an optimisation target with an
+edge-side model, and leaves open grounded tutoring and concept-level coaching.
+
+\subsection{Retrieval-augmented generation}
+
+P.~Lewis, E.~Perez, A.~Piktus \emph{et al.}\ (2020) in ``Retrieval-Augmented Generation for
+Knowledge-Intensive NLP Tasks''~\cite{lewis2020rag} investigate why pre-trained language models, which
+store knowledge only in their parameters, struggle to access and update knowledge, give no provenance and
+can produce incorrect statements. The work proposes RAG, which combines a pre-trained sequence-to-sequence
+generator (BART) with a dense vector index of Wikipedia accessed by a neural retriever (DPR), in two
+variants that condition on the same or on different passages per generated token. The study uses a
+Wikipedia index of about 21 million passages and trains retriever and generator end to end. The authors
+evaluate on open-domain question answering (Natural Questions, TriviaQA, WebQuestions, CuratedTrec) with
+exact match, on abstractive question answering and question generation, and on fact verification (FEVER).
+They report state-of-the-art results on the three open-domain QA tasks at the time, and generations that
+human raters judged more factual and specific than those of a parametric-only baseline. The main
+limitations are the large index and models, which require server hardware, and the absence of any check
+on whether the retrieved passages are relevant. This work is the basis of the present project's grounded
+answering, and leaves open retrieval quality control and operation on a small edge model.
+
+\subsection{Corrective retrieval augmented generation}
+
+S.-Q.~Yan, J.-C.~Gu, Y.~Zhu and Z.-H.~Ling (2024) in ``Corrective Retrieval Augmented
+Generation''~\cite{yan2024crag} investigate the dependence of RAG on the relevance of the retrieved
+documents: when retrieval fails, generation is misled. The work proposes CRAG, in which a lightweight
+retrieval evaluator (a fine-tuned T5 model) scores the retrieved documents and triggers one of three
+actions: \emph{correct} (refine the documents by splitting them into strips and keeping the relevant
+ones), \emph{incorrect} (replace them with web-search results) or \emph{ambiguous} (combine both). The
+method is plug-and-play and is applied to standard RAG and to Self-RAG. The authors evaluate on PopQA,
+Biography, PubHealth and ARC-Challenge, covering short- and long-form generation, with accuracy and
+FactScore. They report significant improvements over both RAG and Self-RAG on all four datasets. The main
+limitations are the need to fine-tune the evaluator and the reliance on web search, which adds latency and
+requires a network. This work is the basis of the present project's corrective retrieval, which keeps the
+grade-then-correct idea but uses a similarity threshold and query rewriting on local material instead of
+a trained evaluator and web search, so that it also works offline.
+
+\subsection{RAGAs: automated evaluation of retrieval-augmented generation}
+
+S.~Es, J.~James, L.~Espinosa-Anke and S.~Schockaert (2024) in ``RAGAs: Automated Evaluation of Retrieval
+Augmented Generation''~\cite{es2024ragas} investigate how to evaluate RAG pipelines without
+human-written reference answers. The work proposes RAGAs, a set of reference-free metrics computed with an
+LLM: \emph{faithfulness} (the share of an answer's statements supported by the retrieved context),
+\emph{answer relevance} and \emph{context relevance}. The study introduces WikiEval, a dataset of
+questions on recent Wikipedia pages with answers and contexts annotated by humans. The authors compare
+the metrics' agreement with human judgements against simpler LLM-based scoring and ranking baselines. They
+report agreement with human annotators of 0.95 for faithfulness, 0.78 for answer relevance and 0.70 for
+context relevance, higher than the baselines. The main limitations are the dependence on an LLM judge and
+the small, English-only dataset. This work informs the present project's faithfulness measure and P5
+grounding check, which both score the share of an answer's claims supported by the retrieved chunks with
+an LLM judge.
+
+\subsection{RouteLLM: learning to route between LLMs}
+
+I.~Ong, A.~Almahairi, V.~Wu, W.-L.~Chiang, T.~Wu, J.~E.~Gonzalez, M.~W.~Kadous and I.~Stoica (2024) in
+``RouteLLM: Learning to Route LLMs with Preference Data''~\cite{ong2024routellm} investigate the trade-off
+between strong, expensive LLMs and weaker, cheaper ones. The work proposes routers that decide per query
+whether the strong or the weak model should answer, trained on human preference data from Chatbot Arena
+with data augmentation; router types include similarity-weighted ranking, matrix factorisation and BERT-
+and LLM-based classifiers. The study routes between GPT-4 and Mixtral-8x7B and tests transfer to other
+model pairs. The authors evaluate on MT-Bench, MMLU and GSM8K, measuring quality against the share of
+calls to the strong model. They report cost reductions of more than two times in some settings without
+loss of response quality, and that the routers generalise to model pairs not seen in training. The main
+limitations are that both models are assumed to be always reachable and that latency, network and device
+are not considered. This work informs the present project's edge--cloud routing; the gap is routing that
+accounts for network availability and is adapted from observed session outcomes rather than trained
+offline.
+
+\subsection{FrugalGPT: LLM cascades}
+
+L.~Chen, M.~Zaharia and J.~Zou (2023) in ``FrugalGPT: How to Use Large Language Models While Reducing
+Cost and Improving Performance''~\cite{chen2023frugalgpt} investigate the high cost of querying large
+commercial LLM APIs. The work proposes three strategies (prompt adaptation, LLM approximation and LLM
+cascades) and implements a cascade that queries models from cheap to expensive and stops when a learned
+scorer judges an answer reliable. The study uses a range of commercial LLM APIs on several
+question-answering and classification datasets. The authors evaluate accuracy against monetary cost. They
+report that the cascade can match the performance of the best single LLM (GPT-4) with up to 98\% lower
+cost, or improve accuracy over GPT-4 by 4\% at the same cost. The main limitations are the need for
+labelled data to train the scorer and a cost model limited to API price, without latency, energy or
+network conditions. This work informs the present project's escalation policy P5, a cascade from the
+edge model to the cloud model controlled by a grounding check, and leaves open cascades whose first stage
+runs offline on the learner's device.
+
+\section{Comparison of reviewed literature}
+\label{sec:review-compare}
+
+Table~\ref{tab:literature} compares the ten works. None combines grounded tutoring with runtime
+adaptation between edge and cloud; the tutoring works use one fixed model configuration, and the
+inference and routing works assume a reachable cloud and measure neither grounding nor learning.
+
+\begin{landscape}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{2.4cm}p{3.0cm}p{3.6cm}p{3.0cm}p{3.0cm}p{3.6cm}p{3.6cm}}
+  \caption{Comparison of reviewed literature.}\label{tab:literature}\\
+  \toprule
+  Work and citation & Problem or objective & Approach and contribution & Study context & Evaluation
+    criteria & Key findings & Limitations and gap \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Work and citation & Problem or objective & Approach and contribution & Study context & Evaluation
+    criteria & Key findings & Limitations and gap \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  W01 Tebourbi et al., 2025~\cite{tebourbi2025} & Static scaffolding and hallucination in tutoring
+    systems & AIA-PAL: multi-agent tutor, LangGraph state graph, teacher-grounded RAG & Digital
+    e-learning; CrewAI agents; teacher content & Scaffolding flexibility, engagement, learning efficiency
+    (qualitative) & Better scaffolding and engagement, no hallucination observed (preliminary) & No
+    quantitative results; no network or edge--cloud adaptation \\
+  W02 Habibi and Er\c{c}etin, 2025~\cite{habibi2025} & Memory, communication and queueing limits of
+    edge LLM inference & Auction-based layer allocation and deadline-driven scheduler & Simulated
+    heterogeneous edge network & Communication overhead, completion time, queueing delay & $-54.7\%$
+    overhead, $-36.9\%$ completion time, $-39\%$ queueing delay & Simulation only; no answer quality,
+    application logic or learners \\
+  W03 Schmucker et al., 2024~\cite{schmucker2024} & Authoring cost of conversational tutors & Ruffle \&
+    Riley: script induced from lesson text, two LLM agents & Online biology lessons; 200 participants &
+    Pre/post-test gain, logs, questionnaires & High engagement; no significant learning gain over reading
+    & Longer time on task; fixed model; no runtime adaptation \\
+  W04 Zhang et al., 2025~\cite{zhang2025eduplanner} & Single LLMs cannot refine instructional plans &
+    EduPlanner: adversarial multi-agent loop with Skill-Tree learner model & Mathematics; GSM8K,
+    Algebra & CIDDP five-dimension plan quality; ablations & Better plans than single-LLM generation &
+    Offline plan design only; no live sessions or adaptation \\
+  W05 Liu et al., 2025~\cite{liu2025lameta} & Generic DRL ignores user intent in agentic networks &
+    LAMeTA: distilled edge model and symbiotic RL on intent-aware QoE & Simulated network of 81 agents &
+    Intent MSE, intent-aware QoE & Up to $-22.5\%$ MSE, $+23.5\%$ QoE vs.\ generic DRL & Simulated;
+    not educational; no grounding \\
+  W06 Lewis et al., 2020~\cite{lewis2020rag} & Parametric LMs lack updatable knowledge and provenance &
+    RAG: DPR retriever over Wikipedia index + BART generator, trained end to end & 21M Wikipedia
+    passages; open-domain QA, generation, FEVER & Exact match; human factuality ratings & State of the
+    art on three open-domain QA tasks; more factual generations & Server-scale models; no check of
+    retrieval quality \\
+  W07 Yan et al., 2024~\cite{yan2024crag} & RAG misled by irrelevant retrieval & CRAG: retrieval
+    evaluator triggers refine, web search or both & PopQA, Biography, PubHealth, ARC-Challenge &
+    Accuracy, FactScore & Significant gains over RAG and Self-RAG on all four datasets & Trained
+    evaluator; web search needs a network and adds latency \\
+  W08 Es et al., 2024~\cite{es2024ragas} & Evaluating RAG without reference answers & RAGAs:
+    LLM-computed faithfulness, answer and context relevance & WikiEval dataset with human annotations &
+    Agreement with human judgements & Agreement 0.95 (faithfulness), 0.78, 0.70 & LLM judge; small
+    English-only dataset \\
+  W09 Ong et al., 2024~\cite{ong2024routellm} & Cost--quality trade-off between strong and weak LLMs &
+    RouteLLM: routers trained on human preference data & GPT-4 vs.\ Mixtral-8x7B; Chatbot Arena data &
+    Quality vs.\ share of strong-model calls on MT-Bench, MMLU, GSM8K & Over $2\times$ cost reduction
+    without quality loss in some settings & Both models assumed reachable; no network, latency or
+    device \\
+  W10 Chen et al., 2023~\cite{chen2023frugalgpt} & Cost of commercial LLM APIs & FrugalGPT: cascade
+    from cheap to expensive models with a learned stop scorer & Several commercial LLM APIs; QA and
+    classification datasets & Accuracy vs.\ API cost & Match GPT-4 at up to 98\% lower cost, or $+4\%$
+    accuracy at equal cost & Needs labelled data; cost is price only; cloud only \\
+\end{longtable}
+\end{landscape}

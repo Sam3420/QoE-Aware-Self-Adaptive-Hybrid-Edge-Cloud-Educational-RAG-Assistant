@@ -117,7 +117,7 @@ def web():
 
     from webapi.main import create_app
 
-    return TestClient(create_app())
+    return TestClient(create_app(auth_enabled=False))
 
 
 WAV = {"Content-Type": "audio/wav"}

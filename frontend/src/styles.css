@@ -972,3 +972,16 @@ audio {
   fill: #f5a623;
   color: #f5a623;
 }
+
+/* ---- sign-in ----------------------------------------------------------------------------- */
+
+.login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.login-card {
+  width: min(380px, 100%);
+}

@@ -5,10 +5,11 @@ import threading
 from collections.abc import Iterator
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from webapi.auth import own_learner_only
 from webapi.backend import AgentBackend, StepResult
 from webapi.deps import get_backend
 from webapi.serialize import clean
@@ -39,7 +40,8 @@ def _require_session(backend: AgentBackend, thread_id: str) -> None:
 
 
 @router.post("")
-def start_session(body: StartSession, backend: AgentBackend = Depends(get_backend)) -> dict[str, Any]:
+def start_session(body: StartSession, request: Request, backend: AgentBackend = Depends(get_backend)) -> dict[str, Any]:
+    own_learner_only(request, body.learner_id)
     return step_json(backend.start_session(body.learner_id, body.topic_id))
 
 

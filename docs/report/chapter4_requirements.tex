@@ -1,0 +1,399 @@
+% =====================================================================================================
+% Chapter 4 - Requirements
+% =====================================================================================================
+\chapter{Requirements}
+\label{ch:requirements}
+
+% One functional requirement as a two-column table: \fr{ID}{Title}{Actors}{Input}{Behaviour}{Output}{Acceptance}
+\newcommand{\fr}[7]{%
+  \par\medskip\noindent\textbf{#1: #2}\par\nopagebreak\smallskip\noindent
+  \begin{tabular}{@{}p{0.2\linewidth}p{0.76\linewidth}@{}}
+    \toprule
+    Actor(s) & #3 \\
+    Input & #4 \\
+    Expected behaviour & #5 \\
+    Output & #6 \\
+    Acceptance criteria & #7 \\
+    \bottomrule
+  \end{tabular}\par\medskip}
+
+\section{Functional requirements}
+\label{sec:fr}
+
+The system is a subject-independent educational assistant that answers learner questions in a
+personalised, knowledge-grounded and QoE-aware way, and chooses at run time between a local small language
+model (SLM) and a cloud large language model (LLM). In the case study it serves the five NCERT Class~X
+Biology chapters. The following actors interact with it:
+\begin{itemize}
+  \item \textbf{Learner:} a school student who takes assessments, asks questions by text or speech,
+    watches recommended videos and gives feedback.
+  \item \textbf{Agent:} the LangGraph-based orchestration layer that runs the session, selects runtime
+    policies and computes metrics.
+  \item \textbf{Content curator / researcher:} prepares and reviews topic content packages, runs
+    evaluation scripts and inspects monitoring data.
+  \item \textbf{External services:} the local Ollama runtime, the Groq cloud LLM API, the YouTube Data
+    API~v3 and the Hugging Face Hub (model downloads only).
+\end{itemize}
+Table~\ref{tab:fr} summarises the functional requirements; each one is then specified in detail.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Summary of functional requirements.}
+  \label{tab:fr}
+  \begin{tabular}{llp{0.5\linewidth}}
+    \toprule
+    ID & Requirement & Purpose \\
+    \midrule
+    FR-01 & Learner profile and session management & Persist learners, preferences and sessions \\
+    FR-02 & Diagnostic warm-up test & Estimate prior knowledge and competency \\
+    FR-03 & Knowledge preparation & Turn lesson notes and transcripts into a vector index \\
+    FR-04 & Grounded question answering (RAG) & Answer from retrieved lesson content \\
+    FR-05 & Corrective retrieval (CRAG) & Grade retrieved context and correct poor retrieval \\
+    FR-06 & Runtime policies and hybrid routing & Execute one of five local/cloud configurations \\
+    FR-07 & Confidence-aware escalation & Escalate weak local answers to the cloud LLM \\
+    FR-08 & QoE-aware adaptive policy selection & Choose a policy from similar past sessions \\
+    FR-09 & Educational video recommendation & Recommend safe, relevant, usable videos \\
+    FR-10 & Concept mastery tracking & Maintain per-concept mastery estimates \\
+    FR-11 & Proactive coaching & Set goals, suggest next steps, run formative checks \\
+    FR-12 & Wrap-up test and learning gain & Measure the learning outcome of a session \\
+    FR-13 & Speech input (STT) & Accept spoken questions \\
+    FR-14 & Speech output (TTS) & Read answers aloud \\
+    FR-15 & Feedback, QoE and experience storage & Close the adaptive loop \\
+    FR-16 & Monitoring and tracing & Expose metrics and traces to the researcher \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\fr{FR-01}{Learner profile and session management}{Learner}
+  {Student ID, preferred language, interests, selected topic.}
+  {The system creates or loads a learner profile, opens a learning session tied to that learner and
+   topic, and records every interaction (question, answer, model, latency) against the session.}
+  {Stored learner profile, learning session and interaction records.}
+  {A session cannot exist without an owning learner; each interaction is stored with its question,
+   response, model and latency; a returning learner's profile and history are restored.}
+
+\fr{FR-02}{Diagnostic warm-up test}{Learner, Agent}
+  {Selected topic; learner answers to multiple-choice items.}
+  {The system presents a warm-up test (default 5 items, one per concept) drawn from the topic's
+   automatically validated question bank (human review pending); a returning learner first gets the
+   items missed last time. It scores the test and assigns a competency band.}
+  {Warm-up test score in $[0,1]$; competency band; per-concept attempt records.}
+  {Score $\geq 0.8$ maps to advanced, $\geq 0.5$ to intermediate, otherwise beginner; every scored item is
+   recorded against its concept exactly once.}
+
+\fr{FR-03}{Knowledge preparation}{Content curator, Agent}
+  {Lesson notes extracted from the chapter; transcript of the selected video.}
+  {Text is cleaned, split into 120-word chunks with a 25-word overlap, embedded with
+   \texttt{nomic-embed-text} and stored in a FAISS index per topic and video.}
+  {Persistent FAISS index with chunk metadata.}
+  {Every indexed chunk can be found by similarity search; rebuilding unchanged content gives an
+   equivalent index; an index is reused when the same video is chosen again.}
+
+\fr{FR-04}{Grounded question answering (RAG)}{Learner, Agent, LLM provider}
+  {Typed or transcribed question within an active session.}
+  {The system retrieves the top-$k$ chunks, builds a prompt with the learner's context and the
+   retrieved chunks, and generates an answer of at most 200 tokens.}
+  {Answer text with chunk citations; retrieval scores; latency.}
+  {Answers cite retrieved chunks; when no relevant content exists, the assistant says the lesson does not
+   cover the question instead of inventing content.}
+
+\fr{FR-05}{Corrective retrieval (CRAG)}{Agent}
+  {Question and initially retrieved chunks.}
+  {The system grades the retrieval: it accepts it if the top similarity is $\geq 0.65$, discards chunks
+   below 0.50, and otherwise rewrites the query and retrieves again, up to the retry limit $r$ of the
+   active policy.}
+  {Filtered context passed to the LLM; retrieval score and number of retries.}
+  {Chunks below the minimum score never reach the LLM; retries never exceed the policy's $r$.}
+
+\fr{FR-06}{Runtime policies and hybrid edge--cloud routing}{Agent, Ollama, Groq}
+  {Policy of the session (P1--P5).}
+  {The system applies the policy's route, retrieval depth $k$ and retries $r$: P1 edge-light ($k=3$,
+   $r=0$), P2 edge-thorough ($k=5$, $r=1$), P3 cloud-light ($k=3$, $r=0$), P4 cloud-thorough ($k=5$,
+   $r=1$), P5 edge-escalate ($k=5$, $r=1$). Local inference uses \texttt{gemma3:1b} through Ollama; cloud
+   inference uses \texttt{openai/gpt-oss-120b} on Groq.}
+  {Answer generated on the chosen route; route and model recorded with the interaction.}
+  {The recorded route and model match the policy; if the cloud fails, the edge model answers, the
+   fallback is recorded, and the failed route is avoided for 30~s.}
+
+\fr{FR-07}{Confidence-aware escalation (policy P5)}{Agent, local SLM, cloud LLM}
+  {Question, retrieval score, local answer.}
+  {If the retrieval score lies in the borderline band $[0.55,0.65)$, the cloud LLM answers directly.
+   Otherwise the local SLM answers and \texttt{gpt-oss-20b} scores the share of the answer's claims
+   supported by the retrieved chunks; an answer scoring below 0.75 is replaced by a cloud answer.}
+  {Final answer; escalation decision and grounding score.}
+  {No checked local answer with a grounding score below 0.75 is shown as final; questions with a
+   retrieval score below 0.55 (off-topic) are not escalated.}
+
+\fr{FR-08}{QoE-aware adaptive policy selection}{Agent}
+  {Session context: network round-trip time, CPU and memory load, competency and the last session's QoE
+   (five features); stored experiences.}
+  {At the start of a session the system embeds the context, finds similar past sessions with FAISS,
+   estimates each policy's utility by kernel-weighted averaging and selects the best policy. Two
+   selectors are available: the baseline selector (shared five nearest sessions, $\varepsilon$-greedy
+   with $\varepsilon=0.2$) and QAPS (log-scaled RTT, per-policy neighbours, an uncertainty bonus,
+   $\varepsilon=0.05$, and only edge policies while the cloud is unreachable). With fewer than three
+   stored experiences the default policy P1 is used. No model is trained.}
+  {Selected policy with its predicted utility and the reason for the choice.}
+  {Selection is reproducible with a fixed random seed; the default is used when experience is
+   insufficient; every selection and its prediction are logged.}
+
+\fr{FR-09}{Educational video recommendation}{Learner, YouTube Data API}
+  {Topic, goal concepts, competency band and learner language.}
+  {The system queries the YouTube Data API (search and metadata only; SafeSearch strict; region IN),
+   ranks candidates by similarity to the goals and transcript coverage (strategies R1--R3), offers only
+   videos with captions in the learner's language, removes videos in another language, widens the search
+   when fewer than five usable videos remain, caches results and tracks quota use.}
+  {Ranked list of usable videos; the learner's choice is recorded.}
+  {No pages are scraped; API calls stop when the remaining quota falls below a 500-unit reserve; every
+   offered video has a usable transcript, unless its track check did not finish in time.}
+
+\fr{FR-10}{Concept mastery tracking}{Agent}
+  {Scored assessment items and formative answers mapped to concepts; coverage events.}
+  {The system keeps attempts and correct answers per learner, topic and concept and computes mastery
+   $(\mathit{correct}+1)/(\mathit{attempts}+2)$. Coverage is recorded separately and does not change
+   mastery.}
+  {Mastery estimate per concept.}
+  {An unseen concept has mastery 0.5; recording the same observation twice leaves mastery unchanged.}
+
+\fr{FR-11}{Proactive coaching}{Learner, Agent}
+  {Concept mastery, previous session's weak concepts, warm-up test result, learner questions.}
+  {In \emph{rules} mode the coach sets two to four goal concepts in priority order (still weak after the
+   previous session, missed in this warm-up test, other concepts with mastery below 0.5, and, only to reach
+   two goals, never practised), and after every answer suggests one next step: formative check, another
+   video, review, wrap-up test or follow-up question. Practice questions come from a per-concept pool
+   (target 4 items), and new items are generated when it runs short.}
+  {Goals, next-step suggestions and formative check results.}
+  {A session never exceeds 10 learner questions; practice items are never test items; the coaching mode
+   is stored with the session so that \emph{rules} and \emph{off} can be compared.}
+
+\fr{FR-12}{Wrap-up test and learning gain}{Learner, Agent}
+  {Learner answers to the wrap-up test (default 5 items).}
+  {The system presents the parallel item of each warm-up test item, scores the test and computes the
+   normalised gain $g=(\mathit{wrap}-\mathit{warm})/(1-\mathit{warm})$; a reflection shows the goals reached
+   and saves still-weak concepts for the next session.}
+  {Wrap-up test score; learning gain; reflection.}
+  {Wrap-up test items differ from warm-up test items but cover the same concepts; gain is computed for every
+   session with both tests completed.}
+
+\fr{FR-13}{Speech input (speech-to-text)}{Learner}
+  {Microphone recording of a spoken question.}
+  {The system decodes and resamples the audio and transcribes it with SraVaani-1.0 (65 Indian languages
+   and dialects plus English) or, as a fallback, \texttt{distil-whisper/distil-small.en}. The transcript
+   then follows the normal question pipeline.}
+  {Transcript, recording duration, transcription latency, model identifier.}
+  {Recordings longer than 60~s are rejected with a message; without the speech dependencies the
+   microphone control is hidden and text input remains fully usable.}
+
+\fr{FR-14}{Speech output (text-to-speech)}{Learner}
+  {Answer text; selected voice and speed.}
+  {The system removes markdown, citations and URLs and synthesises speech with Kokoro-82M (ONNX).
+   Answers longer than 1{,}200 characters are cut at a sentence boundary.}
+  {Playable audio; duration, latency, truncation flag.}
+  {Audio contains no citation markers or URLs; truncation is shown to the learner; the read-aloud control
+   is hidden when TTS is unavailable.}
+
+\fr{FR-15}{Feedback, QoE computation and experience storage}{Learner, Agent}
+  {Star rating (1--5), free-text feedback, session measurements.}
+  {The system normalises all metrics to $[0,1]$ and computes
+   $\mathit{QoE}=w_{EQ}\mathit{EQ}+w_{AQ}\mathit{AQ}+w_{NQ}\mathit{NQ}+w_{UX}\mathit{UX}$, resource
+   efficiency SRE, utility and reward. The weights are fixed (Table~\ref{tab:weights}); an Entropy Weight
+   Method estimator is available and is used in the evaluation as a sensitivity analysis. The transition
+   (context, policy, outcome) is stored for future policy selection.}
+  {QoE with coverage and a list of missing inputs; stored experience.}
+  {Missing metrics are reported, not silently imputed; each completed session stores exactly one
+   experience.}
+
+\fr{FR-16}{Monitoring and tracing}{Researcher}
+  {Stored interactions, sessions and experiences; optional Langfuse credentials.}
+  {The system shows dashboards for latency, routes, policies, mastery, QoE and history, and sends per-node
+   traces of the agent graph to Langfuse when credentials are configured.}
+  {Monitoring views; traces.}
+  {The application runs unchanged without Langfuse credentials; every graph node is traceable when
+   tracing is enabled.}
+
+\section{Non-functional requirements}
+\label{sec:nfr}
+
+Table~\ref{tab:nfr} lists the quality requirements and the criteria used to verify them; the results are
+reported in Chapter~\ref{ch:results}.
+
+\begin{longtable}{p{1.4cm}p{2.3cm}p{4.6cm}p{5.0cm}}
+  \caption{Non-functional requirements and measurable criteria.}\label{tab:nfr}\\
+  \toprule
+  ID & Attribute & Requirement & Measurable criterion \\
+  \midrule
+  \endfirsthead
+  \toprule
+  ID & Attribute & Requirement & Measurable criterion \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  NFR-01 & Performance (latency) & Answers should be prompt on both routes; models stay loaded between
+    calls. & Median end-to-end answer latency $\leq 5$~s on the cloud route and $\leq 10$~s on the warm
+    local route. \\
+  NFR-02 & Performance (speech) & Speech processing must not dominate interaction time. & STT latency
+    $\leq$ recording duration on GPU; TTS latency $\leq 3$~s for a 1{,}200-character answer. \\
+  NFR-03 & Reliability and availability & The system must degrade gracefully when a provider, the
+    network or an optional component fails. & Provider health cached for 30~s; fallback route on
+    provider failure; availability (answers produced / questions asked) $\geq 0.95$. \\
+  NFR-04 & Accuracy and grounding & Answers must be supported by the lesson content. & CRAG acceptance
+    threshold 0.65; escalated answers need a grounding score $\geq 0.75$; thresholds calibrated on
+    separate on-topic and off-topic questions. \\
+  NFR-05 & Assessment validity & Assessment items and concept labels must be reviewed by people. &
+    Every package passes the validation script; concept-tagging accuracy is measured against labels from
+    two human labellers; AI-generated labels are never used as ground truth. \\
+  NFR-06 & Usability and accessibility & The interface must suit school learners, including those with
+    limited reading or typing ability. & All learner functions in one web interface; voice input and
+    read-aloud output; answers limited to 200 tokens. \\
+  NFR-07 & Security & Credentials must never be exposed. & API keys loaded from environment variables
+    or \texttt{.env} as secret types; no keys in source control or logs. \\
+  NFR-08 & Privacy and child safety & Learner data should stay local and content shown to children must
+    be safe. & Learner data in a local SQLite database; a local route that sends no learner text to the
+    cloud; YouTube SafeSearch strict. \\
+  NFR-09 & Cost and quota efficiency & External API usage must stay within free or limited quotas. &
+    YouTube usage $\leq 10{,}000$ units/day with a 500-unit reserve; cloud LLM calls only on cloud and
+    escalation routes. \\
+  NFR-10 & Resource efficiency (edge) & The local route must run on a commodity laptop. & Local SLM
+    $\leq 1$~B parameters; CPU, memory, energy and data recorded per session and included in SRE. \\
+  NFR-11 & Maintainability and portability & Providers and storage must be replaceable without changing
+    the agent. & LLM, embedding, STT/TTS and database access behind interfaces; all settings validated in
+    one configuration object. \\
+  NFR-12 & Testability & Behaviour must be verifiable automatically and offline. & Automated pytest
+    suite (443 tests) passes; fake providers and a hashing embedding backend allow tests without
+    network access. \\
+  NFR-13 & Reproducibility and rigour & Experiments must be repeatable and evidence must not be
+    overstated. & Fixed random seeds; source PDFs identified by SHA-256 hash; benchmarks run on a copy of
+    the database; QoE reports metric coverage and missing inputs. \\
+\end{longtable}
+
+\section{Hardware requirements}
+\label{sec:hardware}
+
+The system was developed and evaluated on a single laptop acting as the edge device. Cloud inference uses
+hosted APIs, so no server hardware is needed. Table~\ref{tab:hardware} gives the development
+configuration and the minimum expected for an edge device.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hardware requirements.}
+  \label{tab:hardware}
+  \begin{tabular}{p{0.18\linewidth}p{0.38\linewidth}p{0.38\linewidth}}
+    \toprule
+    Component & Development machine (used) & Minimum for edge deployment \\
+    \midrule
+    Processor & Intel Core~5 210H (8 cores, 12 threads) & 4-core x86-64 CPU \\
+    Memory (RAM) & 16~GB & 8~GB \\
+    GPU & NVIDIA GeForce RTX~5050 Laptop GPU (8~GB VRAM) & Optional; recommended for SraVaani STT \\
+    Storage & SSD & About 5~GB free for models, indexes and databases \\
+    Audio & Built-in microphone and speakers & Microphone and speakers (speech features only) \\
+    Network & Campus Wi-Fi and a phone hotspot & Internet for the cloud route, YouTube and the first
+      model download; the local route works offline once models are cached \\
+    Operating system & Windows~11 Home (64-bit) & Windows, Linux or macOS (64-bit) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Approximate model sizes are: \texttt{gemma3:1b} 0.8~GB, \texttt{nomic-embed-text} 0.3~GB, SraVaani-1.0
+0.9~GB, Kokoro-82M int8 ONNX 92~MB plus 0.5~MB per voice, and \texttt{distil-small.en} 0.7~GB.
+
+\section{Software and data requirements}
+\label{sec:software}
+
+\subsection{Software}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Software, platforms and libraries (versions used).}
+  \label{tab:software}
+  \begin{tabular}{p{0.3\linewidth}p{0.14\linewidth}p{0.48\linewidth}}
+    \toprule
+    Software & Version & Purpose \\
+    \midrule
+    Python & 3.11.9 & Implementation language \\
+    Streamlit & 1.65 & Learner and monitoring web interface (with audio input) \\
+    FastAPI / Uvicorn & 0.141 / 0.54 & Backend REST API \\
+    LangGraph & 1.2 & Agent graph orchestration; SQLite checkpointing \\
+    Pydantic / pydantic-settings & 2.13 / 2.15 & Data schemas and validated configuration \\
+    SQLAlchemy + SQLite & 2.0 & Learners, sessions, interactions, assessments, experiences \\
+    FAISS (faiss-cpu) & 1.15 & Vector search for RAG and experience retrieval \\
+    NumPy / pandas / SciPy & 2.4 / 2.3 / 1.17 & Numerical processing, tables and statistics \\
+    Ollama & 0.40 & Local runtime for the SLM and the embedding model \\
+    httpx & 0.28 & HTTP client for the cloud LLM and YouTube APIs \\
+    youtube-transcript-api & 1.2 & Retrieval of video transcripts \\
+    PyTorch (CUDA 12.8) / Transformers & 2.11 / 5.21 & Speech-to-text inference \\
+    kokoro-onnx & 0.6 & Text-to-speech inference \\
+    psutil / nvidia-ml-py & 7.2 / 13.6 & CPU, memory and GPU power measurement \\
+    Langfuse SDK & 5.0 & Optional tracing \\
+    pypdf & 6.21 & Chapter text extraction (content preparation only) \\
+    Matplotlib & 3.11 & Result figures \\
+    pytest & 8.4 & Automated testing \\
+    Git, VS Code & -- & Version control and development environment \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Models and external services}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Models and external services.}
+  \label{tab:models}
+  \begin{tabular}{p{0.22\linewidth}p{0.32\linewidth}p{0.38\linewidth}}
+    \toprule
+    Role & Model / service & Access conditions \\
+    \midrule
+    Local SLM & \texttt{gemma3:1b} (Ollama) & Free download; Gemma terms of use \\
+    Embeddings & \texttt{nomic-embed-text} (Ollama) & Free download; open licence \\
+    Cloud LLM & \texttt{openai/gpt-oss-120b} on Groq & Groq API key; free tier with rate limits \\
+    Grounding check and judge & \texttt{openai/gpt-oss-20b} on Groq & Groq API key \\
+    Speech-to-text & \texttt{ARTPARK-IISc/SraVaani-1.0} & Gated on Hugging Face; terms accepted once \\
+    Speech-to-text (fallback) & \texttt{distil-whisper/distil-small.en} & MIT licence; English only \\
+    Text-to-speech & Kokoro-82M v1.0 (ONNX) & Apache-2.0 licence \\
+    Video discovery & YouTube Data API v3 & Google Cloud API key; 10{,}000 units/day \\
+    Tracing (optional) & Langfuse & Key pair; the application runs without it \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Data}
+
+\begin{itemize}
+  \item \textbf{Curriculum source.} Five Biology chapters of the NCERT \emph{Science} textbook for
+    Class~X (reprint 2026--27)~\cite{ncert2026}: \emph{Life Processes}, \emph{Control and Coordination},
+    \emph{How do Organisms Reproduce?}, \emph{Heredity} and \emph{Our Environment}. Extracted text is kept
+    locally and not redistributed; each source file is identified by its SHA-256 hash and page range.
+  \item \textbf{Topic content packages.} For each chapter: a concept vocabulary (8--10 concepts with
+    aliases and an evidence sentence from the notes), a 15-item warm-up test bank, a parallel 15-item
+    wrap-up test, a practice-question pool, candidate videos, a validation report and a review log
+    (Table~\ref{tab:packages}). Drafts were produced with LLM assistance and checked automatically; each
+    package stays in \emph{draft} status until a person has reviewed it.
+  \item \textbf{Video transcripts.} Transcripts of recommended videos are fetched at run time and indexed
+    with the lesson notes. Only publicly available captions are used, and no pages are scraped.
+  \item \textbf{Preprocessing.} Text is normalised, split into 120-word chunks with a 25-word overlap and
+    embedded with \texttt{nomic-embed-text}. The retrieval thresholds (0.65 acceptance, 0.50 minimum
+    chunk, 0.55 escalation floor) were calibrated on a separate sample (photosynthesis), in which
+    on-topic questions scored 0.66--0.84 and off-topic questions 0.41--0.55.
+  \item \textbf{Evaluation data.} The keyed wrap-up test items, 30 learner-style questions and 10
+    off-syllabus questions (Table~\ref{tab:datasets}). Gold concept labels for the 30 learner-style
+    questions will be produced independently by two human labellers to measure concept-tagging
+    accuracy and agreement; AI-generated labels are stored separately and are not used as ground truth.
+  \item \textbf{Operational data.} Learner profiles, sessions, interactions, assessment results, concept
+    events, feedback and experiences, stored in a local SQLite database. They form the experience base
+    for policy selection and the data for QoE evaluation.
+  \item \textbf{Partitioning.} No model is trained or fine-tuned, so there is no train/validation/test
+    split. The calibration sample, the evaluation questions and live session data are kept separate, so
+    thresholds are not tuned on the data used to evaluate them; warm-started selectors in the benchmark
+    are pre-filled on half of the questions and tested on the other half.
+\end{itemize}
+
+\subsection{Assumptions}
+
+\begin{itemize}
+  \item Learners have a laptop or desktop with a browser and intermittent internet access; the local
+    route remains usable offline once the models are downloaded.
+  \item Third-party API quotas, model availability and licence terms remain as described during the
+    project period.
+  \item After human review, the concept vocabulary and assessment items adequately represent each
+    chapter's learning objectives.
+\end{itemize}

@@ -13,6 +13,7 @@ from app.db.models.recommendation import RecommendationEvent, RecommendationItem
 from app.db.models.runtime_configuration import RuntimeConfiguration
 from app.db.models.session_feedback import SessionFeedback
 from app.db.models.topic_question_bank import TopicQuestionBank
+from app.db.models.user_account import UserAccount
 
 __all__ = [
     "EducationalResource",
@@ -36,4 +37,5 @@ __all__ = [
     "ConceptEvent",
     "FormativeItem",
     "ParallelTestItem",
+    "UserAccount",
 ]

@@ -186,7 +186,7 @@ function Timeline({ adaptation }: { adaptation?: Adaptation | null }) {
 }
 
 export function Summary({ view }: { view: SessionView }) {
-  const { go, setId, setLastStep, setRecPreset, setRecRun } = useApp();
+  const { go, setId, setLastStep, setRecPreset, setRecRun, isAdmin } = useApp();
   const values = view.values;
   const { pre_score: pre, post_score: post, video } = values;
   const score = (value: number | null, counts?: { correct?: number; total?: number } | null) =>
@@ -236,16 +236,18 @@ export function Summary({ view }: { view: SessionView }) {
         </Expander>
       )}
       <div className="row">
-        <Button
-          icon={MonitorPlay}
-          onClick={() => {
-            setRecPreset({ topic: values.topic_id, session: view.thread_id });
-            setRecRun(null);
-            go("videos");
-          }}
-        >
-          Find videos for what I missed
-        </Button>
+        {isAdmin && (
+          <Button
+            icon={MonitorPlay}
+            onClick={() => {
+              setRecPreset({ topic: values.topic_id, session: view.thread_id });
+              setRecRun(null);
+              go("videos");
+            }}
+          >
+            Find videos for what I missed
+          </Button>
+        )}
         <Button
           variant="primary"
           icon={Plus}

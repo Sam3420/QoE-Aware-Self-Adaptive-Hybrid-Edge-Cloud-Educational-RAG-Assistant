@@ -12,7 +12,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api import dependencies as core
@@ -20,8 +21,9 @@ from app.api.routes import health, interactions, recommendations
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from telemetry import tracing
-from webapi import deps
+from webapi import auth, deps
 from webapi.backend import AgentBackend
+from webapi.routes import auth as auth_routes
 from webapi.routes import learners, sessions, speech, system
 
 logger = logging.getLogger(__name__)
@@ -59,14 +61,28 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     tracing.shutdown()  # flush Langfuse on server shutdown
 
 
-def create_app(dist: Path = DIST) -> FastAPI:
+def create_app(dist: Path = DIST, *, auth_enabled: bool | None = None) -> FastAPI:
+    """auth_enabled: None follows AUTH_ENABLED (default on); False makes every visitor an admin (tests, demos)."""
     configure_logging(get_settings().log_level)
-    app = FastAPI(title=get_settings().app_name, lifespan=_lifespan)
+    login = get_settings().auth_enabled if auth_enabled is None else auth_enabled
+    # With login on, the API docs are served below to admins only, not by FastAPI's open defaults.
+    app = FastAPI(title=get_settings().app_name, lifespan=_lifespan,
+                  **({"docs_url": None, "redoc_url": None, "openapi_url": None} if login else {}))
+    app.state.auth_enabled = login
     app.include_router(health.router)
-    for module in (health, interactions, recommendations, sessions, learners, system, speech):
-        app.include_router(module.router, prefix="/api")
+    for module in (auth_routes, health, interactions, recommendations, sessions, learners, system, speech):
+        app.include_router(module.router, prefix="/api", dependencies=[Depends(auth.authorize)])
     app.dependency_overrides.update({core.get_db_session: _db_session, core.get_llm_provider: _llm,
                                      recommendations.get_recommender: _recommender})
+
+    if login:
+        @app.get("/openapi.json", include_in_schema=False)
+        def openapi(_: auth.User = Depends(auth.require_admin)):
+            return JSONResponse(app.openapi())
+
+        @app.get("/docs", include_in_schema=False)
+        def docs(_: auth.User = Depends(auth.require_admin)):
+            return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} · API")
 
     @app.get("/{path:path}", include_in_schema=False)
     def frontend(path: str):

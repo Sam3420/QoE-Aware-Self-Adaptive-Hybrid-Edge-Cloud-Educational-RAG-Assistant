@@ -4,8 +4,10 @@ Used by the web API tests, and to click through the whole UI offline:
 
     npm --prefix frontend run build
     python -m tests.fake_web            # http://127.0.0.1:8765 (PORT to change it)
+    FAKE_WEB_LOGIN=1 python -m tests.fake_web   # with sign-in: admin / demo-admin, student / demo-student
 """
 import os
+import secrets
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -63,8 +65,9 @@ def make_backend(services: Services, folder: Path, *, api_key: str | None = "tes
                         assistant_llm=FakeAssistant())
 
 
-def make_app(backend: AgentBackend, dist: Path = DIST):
-    app = create_app(dist)
+def make_app(backend: AgentBackend, dist: Path = DIST, *, auth_enabled: bool = False):
+    """The web app over `backend`; without login unless asked (tests/test_web_auth.py tests the login)."""
+    app = create_app(dist, auth_enabled=auth_enabled)
     app.dependency_overrides[deps.get_backend] = lambda: backend
     return app
 
@@ -104,8 +107,24 @@ def main() -> None:
     for topic, source in backend.topics().items():
         if source:
             backend.build_index(topic, source)
+    login = os.getenv("FAKE_WEB_LOGIN", "") not in ("", "0", "false")
+    if login:  # FAKE_WEB_LOGIN=1: try the sign-in and the student view with two demo accounts
+        from app.db.models.learner import LearnerProfile
+        from webapi import auth
+
+        auth._secret = secrets.token_bytes(32)  # this run only; never data/auth_secret
+        with gateway.session_factory() as db:
+            learner = LearnerProfile(display_name="Demo student")
+            db.add(learner)
+            db.flush()
+            auth.create_account(db, username="admin", password="demo-admin", role="admin")
+            auth.create_account(db, username="student", password="demo-student", role="student",
+                                learner_id=learner.id)
+            db.commit()
+        print("Login on: admin / demo-admin, student / demo-student")
     print(f"Fake web app (data in {folder})")
-    uvicorn.run(make_app(backend), host="127.0.0.1", port=int(os.getenv("PORT", "8765")), log_level="warning")
+    uvicorn.run(make_app(backend, auth_enabled=login), host="127.0.0.1", port=int(os.getenv("PORT", "8765")),
+                log_level="warning")
 
 
 if __name__ == "__main__":

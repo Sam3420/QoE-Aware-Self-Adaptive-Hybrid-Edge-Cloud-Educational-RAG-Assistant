@@ -1,0 +1,47 @@
+# The app for remote testers: login on, reachable over HTTPS through a Cloudflare quick tunnel. No Langfuse.
+#   docker compose -f docker-compose.study.yml build
+#   # once: seed the data volume from data/ (loaded content packages, indexes, video cache); stop the local server
+#   # first so the SQLite files are not mid-write. The packages cannot be loaded inside the image (no textbook text).
+#   docker volume create qoe-study_qoe-study-data
+#   docker run --rm -v qoe-study_qoe-study-data:/dst -v "${PWD}/data:/src:ro" alpine:3.20 cp -a /src/. /dst/
+#   docker compose -f docker-compose.study.yml up -d
+#   docker compose -f docker-compose.study.yml exec app python scripts/create_user.py admin <username>
+#   docker compose -f docker-compose.study.yml exec app python scripts/create_user.py students P01 P02 ... \
+#       --passwords-out data/study_logins.csv
+#   docker compose -f docker-compose.study.yml logs tunnel      # shows the https://....trycloudflare.com address
+#   docker compose -f docker-compose.study.yml stop tunnel      # closes public access; the app keeps running
+#
+# The local model: by default the app uses Ollama on the HOST (OLLAMA_BASE_URL below), so it runs on the laptop's
+# GPU at the speed the benchmarks measured; start Ollama on the host first. Set OLLAMA_BASE_URL=http://127.0.0.1:11434
+# to use the CPU-only Ollama inside the container instead (much slower edge answers).
+name: qoe-study
+
+services:
+  app:
+    build: .
+    image: qoe-assistant
+    init: true
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:${APP_PORT:-8501}:8501   # for the admin on this machine; testers come in through the tunnel
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    environment:
+      AUTH_ENABLED: "true"
+      POLICY_ENGINE: ${POLICY_ENGINE:-v2}
+      COACH_MODE: ${COACH_MODE:-rules}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      LANGFUSE_PUBLIC_KEY: ""   # no tracing during the study
+      LANGFUSE_SECRET_KEY: ""
+    volumes:
+      - ./.env:/app/.env:ro
+      - qoe-study-data:/app/data   # learner data, logins and the cookie-signing secret survive restarts
+
+  tunnel:
+    image: cloudflare/cloudflared:2024.12.2
+    restart: unless-stopped
+    depends_on: [app]
+    command: tunnel --no-autoupdate --url http://app:8501
+
+volumes:
+  qoe-study-data:

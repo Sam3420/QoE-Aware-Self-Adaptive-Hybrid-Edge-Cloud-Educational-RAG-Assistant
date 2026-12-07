@@ -1,5 +1,12 @@
 // Shapes of the JSON the Python server sends (webapi/).
 
+export type Role = "admin" | "student";
+
+export interface Me {
+  auth_enabled: boolean;
+  user: { username: string; role: Role; learner_id: string | null; display_name: string | null };
+}
+
 export interface Learner {
   id: string;
   display_name: string | null;

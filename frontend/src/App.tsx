@@ -7,6 +7,7 @@ import { Capabilities } from "./pages/Capabilities";
 import { Dashboard } from "./pages/Dashboard";
 import { History } from "./pages/History";
 import { Knowledge } from "./pages/Knowledge";
+import { Login } from "./pages/Login";
 import { LearningSession } from "./pages/session";
 import { Monitoring } from "./pages/Monitoring";
 import { Profile } from "./pages/Profile";
@@ -28,7 +29,12 @@ const PAGES: Record<PageId, () => ReactNode> = {
 };
 
 function Content() {
-  const { page, status, learners, ids, refreshStatus } = useApp();
+  const { page, go, allowedPages, status, learners, ids, refreshStatus } = useApp();
+  const allowed = allowedPages.includes(page);
+  useEffect(() => {
+    if (!allowed) go(allowedPages[0]); // e.g. a student opening /dashboard lands on their learning session
+  }, [allowed, allowedPages, go]);
+  if (!allowed) return <Spinner>Opening…</Spinner>;
   const failure = status.error ?? (learners.data ? undefined : learners.error);
   if (failure) {
     return (
@@ -53,6 +59,26 @@ function Content() {
 }
 
 export function App() {
+  const { auth, checkAuth, signIn } = useApp();
+  if (auth.phase === "signed-out") return <Login onSignedIn={signIn} />;
+  if (auth.phase === "checking") {
+    return (
+      <div className="login">
+        {auth.error ? (
+          <Alert kind="error">
+            <p>{auth.error}</p>
+            <Button onClick={() => void checkAuth()}>Try again</Button>
+          </Alert>
+        ) : (
+          <Spinner>Connecting…</Spinner>
+        )}
+      </div>
+    );
+  }
+  return <SignedIn />;
+}
+
+function SignedIn() {
   const { page, flashes, dismiss, pending } = useApp();
   const [menu, setMenu] = useState(false);
   useEffect(() => {

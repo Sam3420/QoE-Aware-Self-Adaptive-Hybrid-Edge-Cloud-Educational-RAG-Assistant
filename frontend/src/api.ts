@@ -15,14 +15,21 @@ export const errorText = (error: unknown): string => (error instanceof Error ? e
 
 const UNREACHABLE = "Backend unavailable: cannot reach the server. Is it running?";
 
+// Called when the server says the sign-in is missing or expired (HTTP 401), so the app can show the sign-in screen.
+let signedOut: () => void = () => {};
+export const onSignedOut = (handler: () => void) => {
+  signedOut = handler;
+};
+
 async function send(path: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, init);
+    response = await fetch(`/api${path}`, { credentials: "same-origin", ...init });
   } catch {
     throw new ApiError(UNREACHABLE);
   }
   if (response.ok) return response;
+  if (response.status === 401 && !path.startsWith("/auth/")) signedOut();
   let detail: unknown;
   try {
     detail = (await response.json()).detail;
