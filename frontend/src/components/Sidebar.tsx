@@ -3,6 +3,7 @@ import {
   Accessibility,
   Activity,
   BrainCircuit,
+  FlaskConical,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -34,6 +35,7 @@ export const PAGE_TITLES: Record<PageId, [string, LucideIcon]> = {
   adaptation: ["Adaptation & memory", BrainCircuit],
   history: ["History", History],
   capabilities: ["System capabilities", ListChecks],
+  research: ["Research data", FlaskConical],
 };
 
 function LearnerPicker() {

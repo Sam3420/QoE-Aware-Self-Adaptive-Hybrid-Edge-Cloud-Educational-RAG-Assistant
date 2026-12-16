@@ -3,7 +3,7 @@ import json
 import queue
 import threading
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -21,6 +21,7 @@ router = APIRouter(prefix="/agent-sessions", tags=["learning sessions"])
 class StartSession(BaseModel):
     learner_id: str
     topic_id: str = ""  # empty: the session pauses at the topic choice
+    coach_mode: Literal["rules", "off"] | None = None  # the proactive coach for this session; None: COACH_MODE
 
 
 class Reply(BaseModel):
@@ -42,7 +43,7 @@ def _require_session(backend: AgentBackend, thread_id: str) -> None:
 @router.post("")
 def start_session(body: StartSession, request: Request, backend: AgentBackend = Depends(get_backend)) -> dict[str, Any]:
     own_learner_only(request, body.learner_id)
-    return step_json(backend.start_session(body.learner_id, body.topic_id))
+    return step_json(backend.start_session(body.learner_id, body.topic_id, body.coach_mode))
 
 
 @router.get("/{thread_id}")

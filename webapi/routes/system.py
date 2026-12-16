@@ -32,7 +32,7 @@ def config() -> dict[str, Any]:
         "embedding_backend": settings.embedding_backend, "local_llm": settings.local_llm_model,
         "cloud_llm": settings.groq_model, "api_llm": app.llm_model_id,
         "crag_threshold": settings.crag_retrieval_threshold, "crag_min_chunk_score": settings.crag_min_chunk_score,
-        "max_questions": settings.max_questions_per_session, "knn_k": settings.knn_k,
+        "max_questions": settings.max_questions_per_session, "knn_k": settings.knn_k, "coach_mode": settings.coach_mode,
         "min_experiences": settings.min_experiences, "epsilon": settings.epsilon,
         "probe_method": settings.probe_method, "probe_url": settings.probe_url,
         "probe_timeout_s": settings.probe_timeout_s, "youtube_key_set": bool(settings.youtube_api_key),

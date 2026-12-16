@@ -1,9 +1,9 @@
 // Learning session: drives the agent through its choices, tests and questions (agent/graph.py interrupts).
 import { Play } from "lucide-react";
-import { useEffect } from "react";
-import { Alert, Button, Card, Id, Loading, PageHeader, StepError, StepTrace } from "../../components/ui";
+import { useEffect, useState } from "react";
+import { Alert, Badge, Button, Card, Id, Loading, PageHeader, StepError, StepTrace } from "../../components/ui";
 import { useApp } from "../../state";
-import type { SessionView } from "../../types";
+import type { CoachMode, SessionView } from "../../types";
 import { SelectTopic, SelectVideo } from "./choose";
 import { PolicyPanel } from "./panels";
 import { Questions } from "./questions";
@@ -12,6 +12,8 @@ import { Summary } from "./summary";
 
 function StartPanel({ learnerId }: { learnerId: string }) {
   const { status, config, pending, startSession } = useApp();
+  const [coach, setCoach] = useState<CoachMode | null>(null);
+  const coachMode = coach ?? config.data?.coach_mode ?? "rules";
   return (
     <Card>
       <h2>Start a learning session</h2>
@@ -33,11 +35,27 @@ function StartPanel({ learnerId }: { learnerId: string }) {
         <strong>CRAG</strong> retrieval and the <strong>local/cloud router</strong> → give a <strong>wrapup test</strong> on the same
         questions and store the session as an <strong>experience</strong>.
       </p>
-      <Button variant="primary" icon={Play} disabled={Boolean(pending)} onClick={() => startSession(learnerId)}>
+      <fieldset className="inline-choices coach-toggle">
+        <legend>
+          <strong>Proactive coach</strong> for this session (learning plan, suggestions and practice checks)
+        </legend>
+        {(["rules", "off"] as const).map((mode) => (
+          <label key={mode} className="choice">
+            <input type="radio" name="coach" checked={coachMode === mode} onChange={() => setCoach(mode)} />
+            <span>{mode === "rules" ? "On" : "Off"}</span>
+          </label>
+        ))}
+      </fieldset>
+      <Button variant="primary" icon={Play} disabled={Boolean(pending)} onClick={() => startSession(learnerId, coachMode)}>
         Start session
       </Button>
     </Card>
   );
+}
+
+export function CoachBadge({ mode }: { mode?: CoachMode | null }) {
+  if (!mode) return null;
+  return <Badge tone={mode === "off" ? "off" : "ok"}>Proactive coach {mode === "off" ? "off" : "on"}</Badge>;
 }
 
 function Step({ view, learnerId }: { view: SessionView; learnerId: string }) {
@@ -92,7 +110,8 @@ function Current({ learnerId }: { learnerId: string }) {
     <>
       {result}
       <p>
-        Topic <strong>{view.topic_label ?? "not chosen yet"}</strong> · session <Id value={view.thread_id} />
+        Topic <strong>{view.topic_label ?? "not chosen yet"}</strong> · session <Id value={view.thread_id} /> ·{" "}
+        <CoachBadge mode={values.coach_mode} />
       </p>
       {view.interrupt?.error && <Alert kind="warning">The agent rejected the last reply and asked again: {view.interrupt.error}</Alert>}
       {values.session_errors?.length ? (

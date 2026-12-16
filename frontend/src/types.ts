@@ -53,6 +53,7 @@ export interface Config {
   crag_min_chunk_score: number;
   max_questions: number;
   knn_k: number;
+  coach_mode: CoachMode;
   min_experiences: number;
   epsilon: number;
   probe_method: string;
@@ -206,8 +207,11 @@ export interface Reflection {
   coach_mode: string;
 }
 
+export type CoachMode = "rules" | "off";
+
 export interface SessionValues {
   student_id: string;
+  coach_mode?: CoachMode | null;
   session_id: string;
   topic_id: string;
   competency: string | null;
@@ -530,3 +534,21 @@ export interface Outcome {
   qoe_signals: Record<string, Record<string, number | null>>;
   reward: number | null;
 }
+
+export interface SurveyQuestion {
+  id: string;
+  text: string;
+  coach_only?: boolean;
+}
+
+export interface Survey {
+  questions: SurveyQuestion[];
+  answers: Record<string, number | string | null> | null;
+}
+
+export type ResearchRow = Record<string, string | number | boolean | null> & {
+  participant: string;
+  session_id: string;
+  coach_mode: CoachMode | null;
+  finished: boolean;
+};

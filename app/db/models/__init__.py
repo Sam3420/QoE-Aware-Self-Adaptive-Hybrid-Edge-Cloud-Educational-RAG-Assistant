@@ -9,6 +9,7 @@ from app.db.models.learner import LearnerProfile
 from app.db.models.learning_session import LearningSession
 from app.db.models.parallel_test_item import ParallelTestItem
 from app.db.models.policy import Policy
+from app.db.models.research_response import ResearchResponse
 from app.db.models.recommendation import RecommendationEvent, RecommendationItem, RecommendationRun
 from app.db.models.runtime_configuration import RuntimeConfiguration
 from app.db.models.session_feedback import SessionFeedback
@@ -27,6 +28,7 @@ __all__ = [
     "Experience",
     "TopicQuestionBank",
     "SessionFeedback",
+    "ResearchResponse",
     "RecommendationRun",
     "RecommendationItem",
     "RecommendationEvent",

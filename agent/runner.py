@@ -114,15 +114,16 @@ class SessionRunner:
         return {"finished": True, "qoe": ev.get("qoe_after"), "sre": ev.get("sre_after"), "reward": ev.get("reward"),
                 "evaluation_status": ev.get("status")}
 
-    def start_session(self, student_id: str, topic_id: str = "") -> dict[str, Any]:
+    def start_session(self, student_id: str, topic_id: str = "", coach_mode: str | None = None) -> dict[str, Any]:
         """Create the learning session in B's DB and run until the first interrupt.
 
-        Without a topic the session pauses at select_topic; with one, that step is skipped.
+        Without a topic the session pauses at select_topic; with one, that step is skipped. `coach_mode` ("rules" or
+        "off") overrides COACH_MODE for this session only.
         """
         app = get_services().app
         app.ensure_ready()
         session_id = app.create_learning_session(student_id)  # raises LearnerNotFound
-        return self._drive(session_id, initial_state(student_id, topic_id, session_id), step="start-learning-session",
+        return self._drive(session_id, initial_state(student_id, topic_id, session_id, coach_mode=coach_mode), step="start-learning-session",
                            student_id=student_id, topic_id=topic_id, trace_input={"topic_id": topic_id})
 
     def resume(self, thread_id: str, payload: Any) -> dict[str, Any]:
@@ -164,9 +165,9 @@ def _runner() -> SessionRunner:
     return _default_runner
 
 
-def start_session(student_id: str, topic_id: str = "") -> dict[str, Any]:
+def start_session(student_id: str, topic_id: str = "", coach_mode: str | None = None) -> dict[str, Any]:
     """Start a session with the default runner."""
-    return _runner().start_session(student_id, topic_id)
+    return _runner().start_session(student_id, topic_id, coach_mode)
 
 
 def resume(thread_id: str, payload: Any) -> dict[str, Any]:

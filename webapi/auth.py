@@ -183,6 +183,8 @@ STUDENT_ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = tuple((m, re.compile(p
     ("GET", r"/api/agent-sessions/(?P<thread>[^/]+)"),
     ("POST", r"/api/agent-sessions/(?P<thread>[^/]+)/(resume|resume-stream)"),
     ("POST", r"/api/speech/(stt|tts)"),
+    ("GET", r"/api/research/survey/(?P<thread>[^/]+)"),  # the survey after their own session
+    ("PUT", r"/api/research/survey/(?P<thread>[^/]+)"),
 ))
 
 

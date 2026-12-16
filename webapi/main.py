@@ -24,7 +24,7 @@ from telemetry import tracing
 from webapi import auth, deps
 from webapi.backend import AgentBackend
 from webapi.routes import auth as auth_routes
-from webapi.routes import learners, sessions, speech, system
+from webapi.routes import learners, research, sessions, speech, system
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ def create_app(dist: Path = DIST, *, auth_enabled: bool | None = None) -> FastAP
                   **({"docs_url": None, "redoc_url": None, "openapi_url": None} if login else {}))
     app.state.auth_enabled = login
     app.include_router(health.router)
-    for module in (auth_routes, health, interactions, recommendations, sessions, learners, system, speech):
+    for module in (auth_routes, health, interactions, recommendations, sessions, learners, system, speech, research):
         app.include_router(module.router, prefix="/api", dependencies=[Depends(auth.authorize)])
     app.dependency_overrides.update({core.get_db_session: _db_session, core.get_llm_provider: _llm,
                                      recommendations.get_recommender: _recommender})

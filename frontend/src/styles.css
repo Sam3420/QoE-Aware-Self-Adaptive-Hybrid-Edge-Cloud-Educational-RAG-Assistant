@@ -985,3 +985,7 @@ audio {
 .login-card {
   width: min(380px, 100%);
 }
+
+.coach-toggle {
+  margin: 0.4rem 0 0.9rem;
+}

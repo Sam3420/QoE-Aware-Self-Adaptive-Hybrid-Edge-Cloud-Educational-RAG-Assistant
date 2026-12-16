@@ -13,6 +13,7 @@ import { Monitoring } from "./pages/Monitoring";
 import { Profile } from "./pages/Profile";
 import { QuickAsk } from "./pages/QuickAsk";
 import { Recommendations } from "./pages/Recommendations";
+import { Research } from "./pages/Research";
 import { useApp, type PageId } from "./state";
 
 const PAGES: Record<PageId, () => ReactNode> = {
@@ -26,6 +27,7 @@ const PAGES: Record<PageId, () => ReactNode> = {
   adaptation: Adaptation,
   history: History,
   capabilities: Capabilities,
+  research: Research,
 };
 
 function Content() {

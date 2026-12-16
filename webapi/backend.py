@@ -190,9 +190,9 @@ class AgentBackend:
             finally:
                 self.runner.on_node = None
 
-    def start_session(self, student_id: str, topic_id: str = "") -> StepResult:
+    def start_session(self, student_id: str, topic_id: str = "", coach_mode: str | None = None) -> StepResult:
         """Create the LearningSession row and run the graph to its first interrupt (select_topic)."""
-        return self._run(lambda: self.runner.start_session(student_id, topic_id))
+        return self._run(lambda: self.runner.start_session(student_id, topic_id, coach_mode))
 
     def resume(self, thread_id: str, payload: Any, expect: dict[str, Any] | None = None) -> StepResult:
         """Answer the pending interrupt and run to the next one (or the end).

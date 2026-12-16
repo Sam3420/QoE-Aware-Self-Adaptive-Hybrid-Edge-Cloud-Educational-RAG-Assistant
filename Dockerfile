@@ -1,6 +1,6 @@
 # One image with everything: React web app, FastAPI server, Ollama and its two models, speech libraries.
 #   docker build -t qoe-assistant .
-#   docker run --init -p 127.0.0.1:8501:8501 -v "${PWD}/.env:/app/.env:ro" -v qoe-data:/app/data qoe-assistant
+#   docker run --init --name qoe-assistant -p 127.0.0.1:8501:8501 -v "${PWD}/.env:/app/.env:ro" -v qoe-data:/app/data qoe-assistant
 
 # The React app is built here; only the built files go into the final image.
 FROM node:22-slim AS web

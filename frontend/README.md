@@ -126,6 +126,7 @@ Restart the server after editing `.env`; settings are read once at startup.
 | Adaptation & memory | `/adaptation` | The policy catalogue, the current decision and stored experiences |
 | History | `/history` | Every session of the learner. Unfinished agent sessions can be continued |
 | System capabilities | `/capabilities` | What is implemented, with the file that shows each |
+| Research data | `/research` | Admins only. One row per session (coach on/off, warmup/wrapup, gain, QoE, SRE, reward, answer times, survey), coach on vs off means, each participant's progress, and a CSV download |
 
 The learner and session ids are kept in the address and in the browser's local storage, so a reload restores the same
 session from the database and checkpoints.

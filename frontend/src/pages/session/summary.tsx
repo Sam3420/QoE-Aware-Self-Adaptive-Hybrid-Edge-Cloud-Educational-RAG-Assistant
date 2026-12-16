@@ -1,12 +1,15 @@
 // A finished session: scores, answer review, reflection, mastery and the measured evaluation.
-import { BrainCircuit, CheckCircle2, CircleDashed, MonitorPlay, PartyPopper, Plus, XCircle } from "lucide-react";
+import { BrainCircuit, CheckCircle2, CircleDashed, ClipboardList, MonitorPlay, PartyPopper, Plus, XCircle } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { api, errorText } from "../../api";
 import { Turns } from "../../components/chat";
 import { MasteryPanel } from "../../components/mastery";
 import { LETTERS } from "../../components/mcq";
 import { Alert, Badge, Button, Caption, Card, Expander, Md, Metric, Table } from "../../components/ui";
 import { fixed, ms, pct, safeUrl, signed } from "../../format";
 import { useApp } from "../../state";
-import type { Adaptation, Evaluation, Reflection, SessionValues, SessionView } from "../../types";
+import { useLoad } from "../../useLoad";
+import type { Adaptation, Evaluation, Reflection, SessionValues, SessionView, Survey } from "../../types";
 
 function Review({ values }: { values: SessionValues }) {
   const review = values.post_review;
@@ -185,6 +188,70 @@ function Timeline({ adaptation }: { adaptation?: Adaptation | null }) {
   );
 }
 
+/** The short research survey after a session (webapi/research.py SURVEY); answers can be changed until the end. */
+function SurveyCard({ threadId }: { threadId: string }) {
+  const survey = useLoad<Survey>(`survey-${threadId}`, () => api.get(`/research/survey/${threadId}`));
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [comment, setComment] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState(false);
+  if (!survey.data) return survey.error ? <Alert kind="error">{survey.error}</Alert> : null;
+  const stored = survey.data.answers ?? {};
+  const value = (id: string) => answers[id] ?? (typeof stored[id] === "number" ? (stored[id] as number) : null);
+  const text = comment ?? (typeof stored.comment === "string" ? stored.comment : "");
+  const missing = survey.data.questions.filter((q) => value(q.id) === null);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (missing.length) return setError("Please answer every statement.");
+    setSaving(true);
+    setError(undefined);
+    try {
+      const all = Object.fromEntries(survey.data!.questions.map((q) => [q.id, value(q.id)!]));
+      await api.put(`/research/survey/${threadId}`, { answers: all, comment: text });
+      setSaved(true);
+      survey.reload();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Card>
+      <h2>
+        <ClipboardList size={18} aria-hidden /> Quick survey (1 minute)
+      </h2>
+      <Caption>1 = strongly disagree · 5 = strongly agree. Your answers are used for research only.</Caption>
+      <form className="stack" onSubmit={submit}>
+        {survey.data.questions.map((q) => (
+          <fieldset key={q.id} className="inline-choices">
+            <legend>{q.text}</legend>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <label key={n} className="choice">
+                <input type="radio" name={`survey-${q.id}`} checked={value(q.id) === n}
+                  onChange={() => { setAnswers({ ...answers, [q.id]: n }); setSaved(false); }} />
+                <span>{n}</span>
+              </label>
+            ))}
+          </fieldset>
+        ))}
+        <label className="field">
+          <span>Anything else? (optional)</span>
+          <textarea value={text} maxLength={2000} rows={2} onChange={(e) => { setComment(e.target.value); setSaved(false); }} />
+        </label>
+        {error && <Alert kind="error">{error}</Alert>}
+        {(saved || (survey.data.answers && !Object.keys(answers).length && comment === null)) && (
+          <Alert kind="success">Survey saved. Thank you!</Alert>
+        )}
+        <Button type="submit" variant="primary" busy={saving}>
+          {survey.data.answers ? "Update survey" : "Submit survey"}
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
 export function Summary({ view }: { view: SessionView }) {
   const { go, setId, setLastStep, setRecPreset, setRecRun, isAdmin } = useApp();
   const values = view.values;
@@ -218,9 +285,10 @@ export function Summary({ view }: { view: SessionView }) {
       <h2>Concept mastery after this session</h2>
       <Caption>Your warmup test and wrapup test answers on each concept of the topic, and your mastery across all sessions so far.</Caption>
       <MasteryPanel learnerId={values.student_id} topicId={values.topic_id} sessionId={view.thread_id} />
-      <EvaluationCard evaluation={values.evaluation} weighted={view.weighted_metrics} />
-      <Timeline adaptation={values.evaluation?.adaptation} />
-      {view.experience ? (
+      <SurveyCard threadId={view.thread_id} />
+      {isAdmin && <EvaluationCard evaluation={values.evaluation} weighted={view.weighted_metrics} />}
+      {isAdmin && <Timeline adaptation={values.evaluation?.adaptation} />}
+      {!isAdmin ? null : view.experience ? (
         <Caption>
           Experience stored in the database (id <code>{view.experience.id}</code>, policy {view.experience.policy_id}, reward{" "}
           {view.experience.reward ?? "—"}). Future sessions use it for kNN policy selection.

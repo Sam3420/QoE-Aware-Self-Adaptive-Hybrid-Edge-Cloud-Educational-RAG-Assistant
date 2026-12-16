@@ -3,7 +3,7 @@
 // the server; only ids and preferences are kept in the browser.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, checkHealth, errorText, onSignedOut, streamStep, type Heard } from "./api";
-import type { Config, Health, Learner, Me, Reading, SessionView, Status, Step } from "./types";
+import type { CoachMode, Config, Health, Learner, Me, Reading, SessionView, Status, Step } from "./types";
 import { useLoad } from "./useLoad";
 
 export const PAGE_IDS = [
@@ -17,6 +17,7 @@ export const PAGE_IDS = [
   "adaptation",
   "history",
   "capabilities",
+  "research",
 ] as const;
 export type PageId = (typeof PAGE_IDS)[number];
 
@@ -207,12 +208,12 @@ function useAppState() {
   const [lastStep, setLastStep] = useState<{ threadId: string; action: string; step: Step } | null>(null);
   const busy = useRef(false);
 
-  const startSession = async (learnerId: string) => {
+  const startSession = async (learnerId: string, coachMode?: CoachMode) => {
     if (busy.current) return;
     busy.current = true;
     setPending({ threadId: "", label: "Creating the session…", stream: false, preview: "" });
     try {
-      const step = await api.post<Step>("/agent-sessions", { learner_id: learnerId });
+      const step = await api.post<Step>("/agent-sessions", { learner_id: learnerId, coach_mode: coachMode });
       setLastStep({ threadId: step.thread_id ?? "", action: "Start session", step });
       if (step.thread_id) setId("session", step.thread_id);
     } catch (error) {

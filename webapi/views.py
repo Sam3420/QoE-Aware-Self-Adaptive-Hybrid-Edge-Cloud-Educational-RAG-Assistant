@@ -17,7 +17,7 @@ PUBLIC_VALUES = (
     "student_id", "session_id", "topic_id", "competency", "pre_score", "post_score", "post_review", "video",
     "resource_id", "videos_watched", "session_plan", "progress", "context", "similar_exps", "policy_id",
     "runtime_config", "decision_reason", "question_policy", "qa_log", "evaluation", "reflection", "rating",
-    "session_errors",
+    "session_errors", "coach_mode",
 )
 WEIGHTED_METRICS = sorted({k for keys in GROUP_KEYS.values() for k in keys})  # MG/GC/SA are stored, not weighted
 
