@@ -28,7 +28,7 @@
 
 ## Architecture
 
-![Architecture of the QoE-aware agentic framework](docs/paper/figures/arch.png)
+![Architecture of the QoE-aware agentic framework](docs/arch%20%281%29.png)
 
 The agent drives the coach, retrieval and video recommender; the router answers on the edge or in the cloud
 according to the policy chosen by QAPS from the experience memory. The agent graph itself is in
